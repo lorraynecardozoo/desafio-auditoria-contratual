@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.next/
+.next-e2e/
+coverage/
+.env
+*.log
+playwright-report/
+test-results/
+apps/api/src/generated/
+.DS_Store
+*.tsbuildinfo
+# gerado pelo Next (aponta para .next ou .next-e2e conforme o último build)
+apps/web/next-env.d.ts

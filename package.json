@@ -1,0 +1,38 @@
+{
+  "name": "auditoria-contratual",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Núcleo de auditoria contratual: consolidação temporal, controle de saldo, motor de regras por categoria e pipeline de IA com aprovação humana.",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "env:init": "node scripts/init-env.mjs",
+    "infra:up": "docker compose up -d --wait postgres redis",
+    "infra:stop": "docker compose stop",
+    "infra:destroy": "docker compose down -v",
+    "setup": "npm run env:init && npm run infra:up && npm run -w apps/api db:migrate && npm run -w apps/api db:seed",
+    "dev:api": "npm run -w apps/api start:dev",
+    "dev:worker": "npm run -w apps/api start:worker",
+    "dev:web": "npm run -w apps/web dev",
+    "build": "npm run -w apps/api build && npm run -w apps/web build",
+    "lint": "npm run -w apps/api lint && npm run -w apps/web lint",
+    "typecheck": "npm run -w apps/api typecheck && npm run -w apps/web typecheck",
+    "test": "npm run -w apps/api test",
+    "test:int": "npm run -w apps/api test:int",
+    "test:e2e": "playwright test -c e2e/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "overrides": {
+    "semver@>=7.0.0 <7.8.6": "7.8.6",
+    "effect@<=3.22.0": "3.22.6",
+    "deepmerge-ts@<8.0.0": "8.0.2",
+    "postcss@<8.5.23": "8.5.35"
+  }
+}

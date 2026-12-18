@@ -1,0 +1,103 @@
+# Infra local que espelha a topologia GCP:
+#   postgres -> Cloud SQL for PostgreSQL | redis -> Memorystore (BullMQ ~ Cloud Tasks/PubSub)
+# Os serviços "api", "worker" e "web" ficam no profile "app" (docker compose --profile app up).
+name: auditoria-contratual
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: auditoria
+      POSTGRES_PASSWORD: auditoria
+      POSTGRES_DB: auditoria
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Simula a base corporativa de origem (schema "origem", somente leitura)
+      - ./db/origem:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auditoria -d auditoria"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Migrações como tarefa única (equivale a um Cloud Run Job no GCP). Também roda o seed:
+  #   docker compose --profile app run --rm -e NODE_ENV=development migrate npm run db:seed -w @auditoria/api
+  migrate:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: build
+    env_file: .env
+    environment: &app-env
+      NODE_ENV: production
+      DATABASE_URL: postgresql://auditoria:auditoria@postgres:5432/auditoria?schema=audit
+      ORIGEM_DATABASE_URL: postgresql://origem_reader:origem_reader@postgres:5432/auditoria
+      REDIS_URL: redis://redis:6379
+      QUEUE_DRIVER: bullmq
+    command: ["npx", "--workspace", "@auditoria/api", "prisma", "migrate", "deploy"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    image: auditoria-api:local
+    env_file: .env
+    environment:
+      <<: *app-env
+      PROCESS_ROLE: api
+    ports:
+      - "3001:3001"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  worker:
+    profiles: ["app"]
+    image: auditoria-api:local
+    env_file: .env
+    environment:
+      <<: *app-env
+      PROCESS_ROLE: worker
+    command: ["node", "dist/worker.js"]
+    healthcheck: { disable: true } # worker não expõe HTTP
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api: { condition: service_started }
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_URL: http://api:3001
+    ports:
+      - "3000:3000"
+    read_only: true
+    tmpfs: ["/tmp", "/app/apps/web/.next/cache"]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:
