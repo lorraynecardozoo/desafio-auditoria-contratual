@@ -1,0 +1,1 @@
+export const AI_CIRCUIT_BREAKER = Symbol('AI_CIRCUIT_BREAKER');
