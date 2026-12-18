@@ -1,0 +1,445 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ContractEventType {
+  VIGENCIA_ORIGINAL
+  ADITIVO_VALOR
+  PRORROGACAO
+  SUSPENSAO
+  ENCERRAMENTO_ANTECIPADO
+  REAJUSTE_LPU
+}
+
+enum EventSource {
+  ORIGEM_ESTRUTURADA
+  IA_APROVADA
+}
+
+enum MovementType {
+  FATURA
+  ESTORNO
+}
+
+enum LedgerEntryType {
+  TETO_INICIAL
+  ADITIVO_VALOR
+  CONSUMO
+  ESTORNO
+}
+
+enum FindingStatus {
+  OPEN
+  CONFIRMED
+  REJECTED
+  SUPERSEDED
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ExtractionStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  DEAD_LETTER
+}
+
+enum ProposalStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum DocumentOrigin {
+  GED
+  MESTRE_OBS
+}
+
+enum Role {
+  AUDITOR
+  GESTOR
+  ADMIN
+}
+
+enum AiInteractionKind {
+  EXTRACTION
+  NOTIFICATION_DRAFT
+  QA
+}
+
+model Contract {
+  id              String   @id @map("cd_contrato")
+  category        String
+  regional        String
+  originalStart   DateTime @map("dt_inicio") @db.Date
+  originalEnd     DateTime @map("dt_fim_original") @db.Date
+  declaredBalance Decimal? @map("vl_saldo_declarado_origem") @db.Decimal(18, 2)
+  sourceHash      String   @map("hash_origem")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  events       ContractEvent[]
+  prices       LpuPrice[]
+  measurements Measurement[]
+  invoices     InvoiceMovement[]
+  ledger       LedgerEntry[]
+  balance      ContractBalance?
+  findings     AuditFinding[]
+  documents    SourceDocument[]
+
+  @@index([regional])
+  @@index([category])
+  @@map("contract")
+}
+
+model ContractEvent {
+  id            String            @id @default(uuid()) @db.Uuid
+  contractId    String            @map("cd_contrato")
+  type          ContractEventType
+  effectiveFrom DateTime          @map("dt_efeito_inicio") @db.Date
+  effectiveTo   DateTime?         @map("dt_efeito_fim") @db.Date
+  amount        Decimal?          @map("vl_evento") @db.Decimal(18, 2)
+  itemCode      String?           @map("cd_item_servico")
+  unitPrice     Decimal?          @map("vl_unitario") @db.Decimal(18, 4)
+  source        EventSource
+  sourceRef     String            @map("ref_origem")
+  literalQuote  String?           @map("citacao_literal")
+  documentId    String?           @map("documento_id") @db.Uuid
+  approvedBy    String?           @map("aprovado_por") @db.Uuid
+  dedupeKey     String            @unique @map("chave_dedupe")
+  recordedAt    DateTime          @default(now()) @map("registrado_em") @db.Timestamptz
+
+  contract Contract         @relation(fields: [contractId], references: [id])
+  document SourceDocument?  @relation(fields: [documentId], references: [id])
+  clauses  ContractClause[]
+
+  @@index([contractId, type, effectiveFrom])
+  @@map("contract_event")
+}
+
+model ContractClause {
+  id            String            @id @default(uuid()) @db.Uuid
+  contractId    String            @map("cd_contrato")
+  documentId    String            @map("documento_id") @db.Uuid
+  proposalId    String            @unique @map("proposta_id") @db.Uuid
+  eventType     ContractEventType @map("tp_evento")
+  effectiveFrom DateTime          @map("dt_efeito_inicio") @db.Date
+  itemCode      String?           @map("cd_item_servico")
+  literalQuote  String            @map("citacao_literal")
+  linkedEventId String?           @map("evento_vinculado_id") @db.Uuid
+  divergent     Boolean           @default(false) @map("divergente")
+  approvedBy    String            @map("aprovado_por") @db.Uuid
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  document    SourceDocument @relation(fields: [documentId], references: [id])
+  linkedEvent ContractEvent? @relation(fields: [linkedEventId], references: [id])
+
+  @@index([contractId])
+  @@map("contract_clause")
+}
+
+model LpuPrice {
+  id              String    @id @default(uuid()) @db.Uuid
+  contractId      String    @map("cd_contrato")
+  itemCode        String    @map("cd_item_servico")
+  unitPrice       Decimal   @map("vl_unitario") @db.Decimal(18, 4)
+  validFrom       DateTime  @map("dt_inicio_vigencia") @db.Date
+  declaredValidTo DateTime? @map("dt_fim_vigencia_declarada") @db.Date
+  addendumNumber  Int       @map("nr_aditivo_origem")
+  sourceSeqId     BigInt    @unique @map("id_seq_origem")
+  sourceHash      String    @map("hash_origem")
+  recordedAt      DateTime  @default(now()) @map("registrado_em") @db.Timestamptz
+
+  contract Contract @relation(fields: [contractId], references: [id])
+
+  @@index([contractId, itemCode, validFrom])
+  @@map("lpu_price")
+}
+
+model Measurement {
+  id            String    @id @map("id_boletim")
+  contractId    String    @map("cd_contrato")
+  itemCode      String    @map("cd_item_servico")
+  executionDate DateTime  @map("dt_execucao_servico") @db.Date
+  approvalDate  DateTime? @map("dt_aprovacao_campo") @db.Date
+  quantity      Decimal   @map("qtd_medida") @db.Decimal(18, 4)
+  slaPct        Decimal?  @map("pct_sla_atingido") @db.Decimal(5, 2)
+  sourceHash    String    @map("hash_origem")
+  ingestedAt    DateTime  @default(now()) @map("ingerido_em") @db.Timestamptz
+
+  contract Contract @relation(fields: [contractId], references: [id])
+
+  @@index([contractId, executionDate])
+  @@map("measurement")
+}
+
+model InvoiceMovement {
+  id             String       @id @default(uuid()) @db.Uuid
+  docNumber      String       @map("nr_doc_miro")
+  lineOrdinal    Int          @map("nr_ordinal_linha")
+  contractId     String       @map("cd_contrato")
+  measurementRef String?      @map("id_boletim_ref")
+  type           MovementType @map("tp_movimento")
+  issueDate      DateTime     @map("dt_emissao_nf") @db.Date
+  quantity       Decimal      @map("qtd_faturada") @db.Decimal(18, 4)
+  unitPrice      Decimal      @map("vl_unitario_cobrado") @db.Decimal(18, 4)
+  rawTotal       Decimal      @map("vl_total_origem") @db.Decimal(18, 2)
+  signedAmount   Decimal      @map("vl_sinalizado") @db.Decimal(18, 2)
+  dedupeKey      String       @unique @map("chave_dedupe")
+  ingestedAt     DateTime     @default(now()) @map("ingerido_em") @db.Timestamptz
+
+  contract Contract @relation(fields: [contractId], references: [id])
+
+  @@index([contractId, issueDate])
+  @@index([measurementRef])
+  @@map("invoice_movement")
+}
+
+model LedgerEntry {
+  id             String          @id @default(uuid()) @db.Uuid
+  contractId     String          @map("cd_contrato")
+  type           LedgerEntryType
+  amount         Decimal         @map("valor") @db.Decimal(18, 2)
+  occurredOn     DateTime        @map("dt_competencia") @db.Date
+  referenceId    String          @map("ref_documento")
+  idempotencyKey String          @unique @map("chave_idempotencia")
+  balanceAfter   Decimal         @map("saldo_apos") @db.Decimal(18, 2)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  contract Contract @relation(fields: [contractId], references: [id])
+
+  @@index([contractId, createdAt])
+  @@map("ledger_entry")
+}
+
+model ContractBalance {
+  contractId String   @id @map("cd_contrato")
+  ceiling    Decimal  @map("vl_teto") @db.Decimal(18, 2)
+  consumed   Decimal  @map("vl_consumido") @db.Decimal(18, 2)
+  available  Decimal  @map("vl_disponivel") @db.Decimal(18, 2)
+  version    Int      @default(0)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  contract Contract @relation(fields: [contractId], references: [id])
+
+  @@map("contract_balance")
+}
+
+model AuditFinding {
+  id              String        @id @default(uuid()) @db.Uuid
+  contractId      String        @map("cd_contrato")
+  regional        String
+  category        String
+  ruleCode        String        @map("cd_regra")
+  severity        Severity
+  status          FindingStatus @default(OPEN)
+  fingerprint     String        @map("impressao_digital")
+  contentHash     String        @map("hash_conteudo")
+  subjectType     String        @map("tp_objeto")
+  subjectId       String        @map("id_objeto")
+  competenceDate  DateTime?     @map("dt_competencia") @db.Date
+  title           String
+  expectedAmount  Decimal?      @map("vl_esperado") @db.Decimal(18, 2)
+  chargedAmount   Decimal?      @map("vl_cobrado") @db.Decimal(18, 2)
+  exposureAmount  Decimal?      @map("vl_exposicao") @db.Decimal(18, 2)
+  calculation     Json          @map("memoria_calculo")
+  evidence        Json          @map("evidencias")
+  engineVersion   String        @map("versao_motor")
+  detectedAt      DateTime      @default(now()) @map("detectado_em") @db.Timestamptz
+  supersededAt    DateTime?     @map("substituido_em") @db.Timestamptz
+  supersededById  String?       @map("substituido_por") @db.Uuid
+  decidedBy       String?       @map("decidido_por") @db.Uuid
+  decidedAt       DateTime?     @map("decidido_em") @db.Timestamptz
+  decisionReason  String?       @map("motivo_decisao")
+  decisionComment String?       @map("comentario_decisao")
+  version         Int           @default(0)
+
+  contract  Contract          @relation(fields: [contractId], references: [id])
+  decisions FindingDecision[]
+
+  @@index([regional, status])
+  @@index([contractId, status])
+  @@index([fingerprint])
+  @@map("audit_finding")
+}
+
+model FindingDecision {
+  id         String   @id @default(uuid()) @db.Uuid
+  findingId  String   @map("finding_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  decision   String
+  reasonCode String?  @map("cd_motivo")
+  comment    String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  finding AuditFinding @relation(fields: [findingId], references: [id])
+  user    AppUser      @relation(fields: [userId], references: [id])
+
+  @@index([findingId])
+  @@map("finding_decision")
+}
+
+model SourceDocument {
+  id          String         @id @default(uuid()) @db.Uuid
+  contractId  String         @map("cd_contrato")
+  origin      DocumentOrigin
+  externalId  String         @map("id_externo")
+  docType     String         @map("tp_documento")
+  fileName    String         @map("nm_arquivo")
+  contentHash String         @map("hash_conteudo")
+  content     String         @map("conteudo")
+  uploadedAt  DateTime       @map("dt_upload") @db.Timestamptz
+  ingestedAt  DateTime       @default(now()) @map("ingerido_em") @db.Timestamptz
+
+  contract  Contract             @relation(fields: [contractId], references: [id])
+  jobs      ExtractionJob[]
+  proposals ExtractionProposal[]
+  events    ContractEvent[]
+  clauses   ContractClause[]
+
+  @@unique([origin, externalId, contentHash])
+  @@index([contractId])
+  @@map("source_document")
+}
+
+model ExtractionJob {
+  id             String           @id @default(uuid()) @db.Uuid
+  documentId     String           @map("documento_id") @db.Uuid
+  status         ExtractionStatus @default(QUEUED)
+  idempotencyKey String           @unique @map("chave_idempotencia")
+  provider       String
+  model          String
+  promptVersion  String           @map("versao_prompt")
+  attempts       Int              @default(0)
+  inputTokens    Int?             @map("tokens_entrada")
+  outputTokens   Int?             @map("tokens_saida")
+  costUsd        Decimal?         @map("custo_usd") @db.Decimal(12, 6)
+  latencyMs      Int?             @map("latencia_ms")
+  lastError      String?          @map("ultimo_erro")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  startedAt      DateTime?        @map("iniciado_em") @db.Timestamptz
+  finishedAt     DateTime?        @map("finalizado_em") @db.Timestamptz
+
+  document  SourceDocument       @relation(fields: [documentId], references: [id])
+  proposals ExtractionProposal[]
+
+  @@index([status])
+  @@map("extraction_job")
+}
+
+model ExtractionProposal {
+  id                String            @id @default(uuid()) @db.Uuid
+  jobId             String            @map("job_id") @db.Uuid
+  documentId        String            @map("documento_id") @db.Uuid
+  contractId        String            @map("cd_contrato")
+  regional          String
+  eventType         ContractEventType @map("tp_evento")
+  effectiveFrom     DateTime          @map("dt_efeito_inicio") @db.Date
+  effectiveTo       DateTime?         @map("dt_efeito_fim") @db.Date
+  amount            Decimal?          @map("vl_evento") @db.Decimal(18, 2)
+  itemCode          String?           @map("cd_item_servico")
+  unitPrice         Decimal?          @map("vl_unitario") @db.Decimal(18, 4)
+  literalQuote      String            @map("citacao_literal")
+  confidence        Decimal           @map("confianca") @db.Decimal(4, 3)
+  groundingVerified Boolean           @map("grounding_verificado")
+  groundingIssues   String[]          @default([]) @map("problemas_grounding")
+  status            ProposalStatus    @default(PENDING_REVIEW)
+  reviewedBy        String?           @map("revisado_por") @db.Uuid
+  reviewedAt        DateTime?         @map("revisado_em") @db.Timestamptz
+  reviewComment     String?           @map("comentario_revisao")
+  appliedEventId    String?           @map("evento_aplicado_id") @db.Uuid
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  version           Int               @default(0)
+
+  job      ExtractionJob  @relation(fields: [jobId], references: [id])
+  document SourceDocument @relation(fields: [documentId], references: [id])
+
+  @@index([regional, status])
+  @@index([contractId])
+  @@map("extraction_proposal")
+}
+
+model CategoryPolicy {
+  category       String   @id
+  slaTarget      Decimal  @map("meta_sla") @db.Decimal(5, 2)
+  deflatorBands  Json     @map("faixas_deflator")
+  priceTolerance Decimal  @default(0.01) @map("tolerancia_preco") @db.Decimal(18, 4)
+  plugins        String[] @default([])
+  params         Json     @default("{}")
+  version        Int      @default(1)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("category_policy")
+}
+
+model AppUser {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  role         Role
+  regionais    String[]
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  decisions FindingDecision[]
+
+  @@map("app_user")
+}
+
+model IngestionRun {
+  id         String    @id @default(uuid()) @db.Uuid
+  status     String
+  stats      Json      @default("{}")
+  startedAt  DateTime  @default(now()) @map("iniciado_em") @db.Timestamptz
+  finishedAt DateTime? @map("finalizado_em") @db.Timestamptz
+
+  issues IngestionIssue[]
+
+  @@map("ingestion_run")
+}
+
+model IngestionIssue {
+  id          String   @id @default(uuid()) @db.Uuid
+  runId       String   @map("run_id") @db.Uuid
+  sourceTable String   @map("tabela_origem")
+  sourceKey   String   @map("chave_origem")
+  field       String?  @map("campo")
+  message     String   @map("mensagem")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  run IngestionRun @relation(fields: [runId], references: [id])
+
+  @@index([runId])
+  @@map("ingestion_issue")
+}
+
+model AiInteraction {
+  id            String            @id @default(uuid()) @db.Uuid
+  kind          AiInteractionKind
+  userId        String?           @map("user_id") @db.Uuid
+  subjectId     String            @map("id_objeto")
+  provider      String
+  model         String
+  promptVersion String            @map("versao_prompt")
+  inputTokens   Int?              @map("tokens_entrada")
+  outputTokens  Int?              @map("tokens_saida")
+  costUsd       Decimal?          @map("custo_usd") @db.Decimal(12, 6)
+  latencyMs     Int?              @map("latencia_ms")
+  outcome       String
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([kind, createdAt])
+  @@map("ai_interaction")
+}
