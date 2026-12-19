@@ -12,6 +12,20 @@ export const dateBr = (iso: string | null | undefined) => {
   return `${d}/${m}/${y}`;
 };
 
+const BR_DATE = /^(\d{2})\/(\d{2})\/(\d{4})$/;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function parseDateInput(value: string | null | undefined): string | undefined {
+  const v = value?.trim() ?? '';
+  const br = BR_DATE.exec(v);
+  const iso = ISO_DATE.exec(v);
+  const [y, m, d] = br ? [br[3], br[2], br[1]] : iso ? [iso[1], iso[2], iso[3]] : [];
+  if (!y || !m || !d) return undefined;
+  const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+  const valid = date.getUTCFullYear() === Number(y) && date.getUTCMonth() === Number(m) - 1 && date.getUTCDate() === Number(d);
+  return valid ? `${y}-${m}-${d}` : undefined;
+}
+
 export const dateTimeBr = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }) : '—';
 

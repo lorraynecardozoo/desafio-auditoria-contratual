@@ -1,23 +1,23 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { DateField } from '@/components/date-field';
 import { QaChat } from '@/components/qa-chat';
 import { ContractTimeline } from '@/components/timeline';
 import { apiOrNull } from '@/lib/api';
-import { brl, categoryLabel, dateBr, EVENT_LABELS, price, regionLabel } from '@/lib/format';
+import { brl, categoryLabel, dateBr, EVENT_LABELS, parseDateInput, price, regionLabel } from '@/lib/format';
 import type { Timeline } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Contrato' };
 
 const CONTRACT_RE = /^[A-Za-z0-9_-]{1,20}$/;
-const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export default async function ContractPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ competence?: string }> }) {
   const { id } = await params;
   const { competence } = await searchParams;
   if (!CONTRACT_RE.test(id)) notFound();
-  const comp = competence && ISO_RE.test(competence) ? competence : undefined;
+  const comp = parseDateInput(competence);
   const data = await apiOrNull<Timeline>(`/contracts/${encodeURIComponent(id)}/timeline${comp ? `?competence=${comp}` : ''}`);
   if (!data) notFound();
   const { contract: c, balance: b } = data;
@@ -48,10 +48,7 @@ export default async function ContractPage({ params, searchParams }: { params: P
           </div>
         </div>
         <form method="get" className="row" style={{ alignItems: 'flex-end' }}>
-          <label className="field">
-            Ver o contrato numa data
-            <input type="text" name="competence" placeholder="AAAA-MM-DD" defaultValue={comp ?? ''} pattern="\d{4}-\d{2}-\d{2}" inputMode="numeric" style={{ width: 160 }} />
-          </label>
+          <DateField name="competence" label="Ver o contrato numa data" defaultIso={comp} />
           <button className="btn btn-ghost" type="submit">
             Mostrar
           </button>
