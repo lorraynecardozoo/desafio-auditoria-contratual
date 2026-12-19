@@ -197,3 +197,36 @@ test.describe('Tema', () => {
     await expect.poll(bg).toBe(darkBg);
   });
 });
+
+test.describe('Contrato numa data', () => {
+  test('a lista de contratos abre o contrato pelo botão de visualizar', async ({ page }) => {
+    await login(page, 'auditor.sul@demo.local');
+    await page.goto('/contracts');
+    await page.getByRole('link', { name: 'Ver contrato CT-1002' }).click();
+    await expect(page).toHaveURL(/\/contracts\/CT-1002$/);
+    await expect(page.getByRole('heading', { name: 'Contrato CT-1002' })).toBeVisible();
+  });
+
+  test('a data é digitada em dd/mm/aaaa ou escolhida no calendário, e data inválida é recusada', async ({ page }) => {
+    await login(page, 'auditor.sul@demo.local');
+    await page.goto('/contracts/CT-1002');
+    const field = page.getByTestId('date-text');
+
+    await field.pressSequentially('15032025');
+    await expect(field).toHaveValue('15/03/2025');
+    await page.getByRole('button', { name: 'Mostrar' }).click();
+    await expect(page.getByText('Estado em 15/03/2025')).toBeVisible();
+    await expect(field).toHaveValue('15/03/2025');
+
+    await expect(page.getByRole('button', { name: 'Abrir calendário' })).toBeVisible();
+    await page.getByTestId('date-picker').fill('2025-06-10');
+    await expect(field).toHaveValue('10/06/2025');
+
+    await field.fill('');
+    await field.pressSequentially('31022025');
+    expect(await field.evaluate((e: HTMLInputElement) => e.validationMessage)).toBe('Data inválida. Use dd/mm/aaaa.');
+
+    await page.goto('/contracts/CT-1002?competence=2025-03-15');
+    await expect(field).toHaveValue('15/03/2025');
+  });
+});

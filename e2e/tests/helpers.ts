@@ -14,6 +14,6 @@ export async function openFinding(page: Page, ruleCode: string) {
   await page.goto(`/?ruleCode=${ruleCode}`);
   const row = page.getByTestId('finding-row').first();
   await expect(row).toBeVisible();
-  await row.getByRole('link').click();
+  await row.getByRole('link', { name: 'Ver exceção' }).click();
   await expect(page.getByTestId('finding-title')).toBeVisible();
 }
