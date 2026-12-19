@@ -119,7 +119,7 @@ h3 { font-size: 13px; line-height: 1.3; font-weight: 650; color: var(--ink-2); }
 .main { min-width: 0; padding: 28px 36px 64px; max-width: 1480px; width: 100%; }
 
 @media (max-width: 960px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .sidebar {
     position: sticky; z-index: 20; height: auto; flex-direction: row; align-items: center; gap: 12px;
     padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto;
@@ -492,3 +492,19 @@ textarea { min-height: 88px; resize: vertical; line-height: 1.5; }
   .nav a { padding: 7px; }
   .who { gap: 6px; }
 }
+.date-field { position: relative; display: block; width: 170px; }
+.date-field input[type='text'] { padding-right: 40px; font-variant-numeric: tabular-nums; }
+.date-field-btn {
+  position: absolute; top: 50%; right: 4px; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); cursor: pointer;
+}
+.date-field-btn:hover { background: var(--sunken); color: var(--ink); }
+.date-field-btn:focus-visible { outline: 2px solid var(--petrol); outline-offset: 1px; }
+.date-field-picker { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.date-field-btn.has-tip::after { bottom: auto; top: calc(100% + 8px); }
+.table .col-action { position: relative; width: 1%; padding-left: 4px; text-align: right; vertical-align: middle; }
+.row-action { color: var(--ink-2); }
+.row-action:hover { color: var(--petrol); border-color: var(--petrol); }
+.row-action.has-tip::after { bottom: auto; left: auto; top: 50%; right: calc(100% + 8px); transform: translate(3px, -50%); }
+.row-action.has-tip:hover::after, .row-action.has-tip:focus-visible::after { transform: translate(0, -50%); }

@@ -81,6 +81,18 @@ export const IconLast = ({ size }: P) => (
     <path d="m6 17 5-5-5-5M13 17l5-5-5-5" />
   </svg>
 );
+export const IconEye = ({ size }: P) => (
+  <svg {...base(size)}>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+export const IconCalendar = ({ size }: P) => (
+  <svg {...base(size)}>
+    <rect x="3.5" y="5" width="17" height="15" rx="2" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </svg>
+);
 export const IconSun = ({ size }: P) => (
   <svg {...base(size)}>
     <circle cx="12" cy="12" r="4" />

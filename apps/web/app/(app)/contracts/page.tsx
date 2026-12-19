@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PageGone, Pager } from '@/components/pager';
+import { ViewLink } from '@/components/view-link';
 import { api } from '@/lib/api';
 import { parsePaging } from '@/lib/paging';
 import { brl, categoryLabel, dateBr, regionLabel } from '@/lib/format';
@@ -32,6 +33,9 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
                 <th>Consumo do teto</th>
                 <th className="num">Disponível</th>
                 <th className="num">Exceções abertas</th>
+                <th className="col-action">
+                  <span className="sr-only">Ações</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -66,6 +70,9 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
                       {brl(c.available)}
                     </td>
                     <td className="num">{c.openFindings ? <strong>{c.openFindings}</strong> : <span className="muted">0</span>}</td>
+                    <td className="col-action">
+                      <ViewLink href={`/contracts/${c.id}`} label={`Ver contrato ${c.id}`} />
+                    </td>
                   </tr>
                 );
               })}

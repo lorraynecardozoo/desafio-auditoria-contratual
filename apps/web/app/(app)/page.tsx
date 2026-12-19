@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { brl, categoryLabel, dateBr, regionLabel, RULE_LABELS, SEVERITY_LABELS, STATUS_LABELS } from '@/lib/format';
 import { parsePaging } from '@/lib/paging';
 import type { FindingList } from '@/lib/types';
+import { ViewLink } from '@/components/view-link';
 
 export const dynamic = 'force-dynamic';
 
@@ -134,6 +135,9 @@ export default async function ExceptionsPage({ searchParams }: { searchParams: P
                 <th>Competência</th>
                 <th className="num">Exposição</th>
                 <th>Situação</th>
+                <th className="col-action">
+                  <span className="sr-only">Ações</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -169,6 +173,9 @@ export default async function ExceptionsPage({ searchParams }: { searchParams: P
                     </td>
                     <td>
                       <StatusBadge status={f.status} />
+                    </td>
+                    <td className="col-action">
+                      <ViewLink href={`/findings/${f.id}`} label="Ver exceção" />
                     </td>
                   </tr>
                 );
