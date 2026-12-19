@@ -71,7 +71,7 @@ porque o schema completo excedia a geração restrita do Gemini.
 |---|---|---|
 | Unitários (Jest) | Resolver de vigência, LPU, regras, reconciliação, parsers da origem, grounding, resiliência, CASL, delimitação de prompt, exemplos do prompt testados, configuração da documentação, schema estrutural do modelo, contexto formatado | 137 |
 | Integração (Jest, Postgres e Redis reais) | Concorrência do saldo, idempotência, retroatividade, DLQ, aprovação concorrente, HTTP, RBAC/ABAC, rate limit por conta, SSE, contrato OpenAPI e CSP da documentação | 62 |
-| E2E (Playwright, stack completa) | Sessão e cookie, CSP, isolamento regional (404), streaming não bloqueante, rejeição estruturada, aprovação humana, paginação, tema | 11 |
+| E2E (Playwright, stack completa) | Sessão e cookie, CSP, isolamento regional (404), streaming não bloqueante, rejeição estruturada, aprovação humana, paginação, tema | 13 |
 
 Testes de mutação manuais confirmaram que os testes pegam a falha: remover o `FOR UPDATE` derruba 3 testes de concorrência.
 

@@ -24,7 +24,7 @@ A solução foi desenvolvida com o **Claude Code** (Anthropic) como assistente d
 3. **Implementação incremental com verificação.** Cada etapa (domínio, ingestão, saldo, IA, BFF, interface) foi
    acompanhada de testes automatizados contra Postgres e Redis reais.
 4. **Verificação independente da IA.** O que prova que funciona não é a resposta do assistente:
-   - 137 testes unitários, 62 de integração e 11 E2E;
+   - 137 testes unitários, 62 de integração e 13 E2E;
    - lint, checagem de tipos e CI no GitHub;
    - `npm audit` sem vulnerabilidades de produção;
    - **testes de mutação**: quebrar o código de propósito (remover o `FOR UPDATE`, remover a paginação) e confirmar
@@ -70,6 +70,8 @@ A solução foi desenvolvida com o **Claude Code** (Anthropic) como assistente d
 | 7 | "Revise os prompts do Gemini aplicando engenharia de prompt: estrutura por seções, exemplos few-shot sintéticos, critério de confiança explícito, tratamento de eventos hipotéticos, delimitação de todo conteúdo não confiável e testes que garantam que os exemplos sejam consistentes com a verificação do sistema." | Versões v2 dos três prompts (seção 2), com testes que validam os exemplos |
 | 8 | "Exponha a documentação OpenAPI da API com Swagger UI, gerando os schemas de corpo e query a partir dos mesmos schemas zod da validação, sem duplicar contratos. Documente autenticação bearer, perfis exigidos e rotas de streaming. Mantenha a segurança: documentação desligada em produção por padrão, CSP relaxada apenas na rota da documentação e token não persistido no navegador. Valide a API pelo Swagger cobrindo autenticação, validação, isolamento por regional, perfis e streaming, e cubra o contrato e os cabeçalhos com testes de integração." | Documentação em `/docs` com as 20 rotas; API validada pelo Swagger nos cenários pedidos; 3 testes novos |
 | 9 | "Verifique na documentação oficial do Google se o modelo Gemini configurado continua suportado. Se não estiver, migre para o modelo estável recomendado, ajustando a configuração aos parâmetros vigentes. Crie uma avaliação reprodutível da extração com o modelo real nos documentos de demonstração, medindo validade do schema, precisão, cobertura, citação verificada, latência e custo, e valide a minuta e o assistente com o modelo real." | Migração do `gemini-2.5-flash`, descontinuado, para o `gemini-3.5-flash-lite`; avaliação `npm run eval:extraction`; dois defeitos que o mock não revelava, corrigidos (abaixo) |
+| 10 | "No filtro \"Ver o contrato numa data\", exiba e aceite a data no formato dd/mm/aaaa, independentemente do idioma do navegador, com máscara de digitação e um botão que abra um calendário para seleção. Recuse datas inexistentes com mensagem clara, mantenha compatíveis os links no formato ISO e o funcionamento sem JavaScript, e cubra o comportamento com teste E2E." | Campo de data com máscara e calendário nativo; servidor aceita dd/mm/aaaa e ISO; teste E2E novo |
+| 11 | "Nas listas de contratos e de exceções, a abertura do registro depende de clicar no nome, o que não é evidente. Adicione em cada linha um botão de visualizar com ícone de olho, nome acessível e tooltip, mantendo o link no nome, sem quebrar o layout no celular, e cubra com teste E2E." | Botão de visualizar nas duas listas; dois problemas de layout no celular corrigidos (abaixo) |
 
 ### Ajustes manuais e decisões de revisão
 
@@ -86,16 +88,19 @@ Decisões que tomei e problemas que encontrei revisando o que foi produzido:
   - minuta da IA em streaming sem atrasar os números, e perguntas ao assistente do contrato;
   - aprovação de proposta da IA pelo gestor;
   - importação e reprocessamento na tela de Operação;
-  - paginação, tema claro e escuro e todas as telas no celular;
+  - paginação, filtro de data do contrato, tema claro e escuro e todas as telas no celular;
   - a API pela documentação Swagger, com login, autorização por token e chamadas como auditor, gestor e
     administrador: credenciais inválidas e campos extras recusados, limites de paginação, acesso a outra regional
     (404), rotas de operação sem perfil ADMIN (403) e a resposta em streaming do assistente.
 - **Paginação.** Questionei se as listas eram paginadas. A revisão mostrou que a API de exceções paginava, mas a tela
   não tinha como navegar, e que contratos não tinham limite. Exigi a correção completa, com testes de integração, E2E
   e de mutação.
-- **Usabilidade.** Pedi atalhos para primeira e última página e setas com tooltip no lugar de textos.
+- **Usabilidade.** Pedi atalhos para primeira e última página e setas com tooltip no lugar de textos. Na tela do
+  contrato, o filtro de data pedia o formato técnico `AAAA-MM-DD`; exigi o formato brasileiro e a seleção por calendário.
+  Nas listas, abrir um registro dependia de clicar no nome; pedi um botão de visualizar com ícone em cada linha.
 - **Responsividade.** Na revisão no celular, o painel das listas ficava mais largo que a tela e a barra superior ficava
-  apertada. Ambos foram corrigidos e medidos.
+  apertada. Depois, a revisão do botão de visualizar revelou que um rótulo acessível escapava da área de rolagem da
+  tabela, alargando a página, e que a barra superior esticava em páginas com pouco conteúdo. Tudo foi corrigido e medido.
 - **Acessibilidade.** A conferência de contraste exigida para o modo escuro revelou dois tons do modo claro abaixo do
   mínimo WCAG AA, que foram corrigidos.
 - **Banco de desenvolvimento.** Autorizei explicitamente o reset do banco local (operação destrutiva) e conferi depois
