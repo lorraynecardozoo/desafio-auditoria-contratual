@@ -25,7 +25,8 @@ export const envSchema = z
       .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
 
     AI_PROVIDER: z.enum(['mock', 'gemini']).default('mock'),
-    GEMINI_MODEL: z.string().min(1).default('gemini-2.5-flash'),
+    GEMINI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
+    GEMINI_THINKING_LEVEL: z.enum(['minimal', 'low', 'medium', 'high']).default('minimal'),
     GOOGLE_GENAI_USE_VERTEXAI: bool.default(false),
     GOOGLE_CLOUD_PROJECT: z.string().optional().default(''),
     GOOGLE_CLOUD_LOCATION: z.string().default('us-central1'),

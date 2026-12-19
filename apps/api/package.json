@@ -18,7 +18,8 @@
     "lint": "eslint src test",
     "test": "jest --selectProjects unit",
     "test:int": "jest --selectProjects integration --runInBand",
-    "test:cov": "jest --selectProjects unit --coverage"
+    "test:cov": "jest --selectProjects unit --coverage",
+    "eval:extraction": "node --env-file-if-exists=.env -r ts-node/register/transpile-only src/scripts/eval-extraction.ts"
   },
   "dependencies": {
     "@casl/ability": "6.8.4",

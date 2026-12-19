@@ -2,7 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../infra/prisma.service';
 import type { SseEvent } from '../../common/sse';
 import { formatBr, toLocalDate, type LocalDate } from '../../shared/local-date';
-import { brl as brlText, dec } from '../../shared/money';
+import { brl as brlText, brlPrice, dec } from '../../shared/money';
 import type { CalcStep } from '../audit-engine/domain/types';
 import { subject, type AppAbility } from '../auth/ability.factory';
 import type { AuthUser } from '../auth/auth-user';
@@ -84,7 +84,7 @@ export class GenerationService {
     yield* this.streamAndRecord(
       {
         system: QA_SYSTEM_PROMPT,
-        user: qaUserPrompt(context, question.slice(0, 500)),
+        user: qaUserPrompt(presentForModel(context), question.slice(0, 500)),
         signal,
         mockHint: { kind: 'QA', facts: { answer: mockAnswer(question, context) } },
       },
@@ -128,6 +128,21 @@ type QaContext = {
   precosLpu: { item: string; preco: string; de: string; ate: string | null }[];
   achadosAbertos: { regra: string; titulo: string; exposicao: string | null }[];
 };
+
+const MONEY_KEYS = new Set(['totalCeiling', 'declaredBalanceAtSource', 'ceiling', 'consumed', 'available', 'valor', 'exposicao']);
+const PRICE_KEYS = new Set(['preco']);
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+// O modelo copia números e datas como recebe; formatar aqui evita "759200.00" e "2025-03-01" na resposta.
+export function presentForModel(value: unknown, key = ''): unknown {
+  if (Array.isArray(value)) return value.map((v) => presentForModel(v));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, presentForModel(v, k)]));
+  if (typeof value !== 'string') return value;
+  if (MONEY_KEYS.has(key)) return brlText(value);
+  if (PRICE_KEYS.has(key)) return brlPrice(value);
+  if (ISO_DATE.test(value)) return formatBr(value as LocalDate);
+  return value;
+}
 
 export function mockAnswer(question: string, c: QaContext): string {
   const q = question.toLowerCase();

@@ -1,18 +1,32 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, type GenerateContentResponseUsageMetadata } from '@google/genai';
 import type { Env } from '../../../config/env';
 import { extractionJsonSchema } from '../extraction/extraction.schema';
 import { PermanentAiError } from '../resilience/errors';
 import { EXTRACTION_SYSTEM_PROMPT, extractionUserPrompt } from './prompts';
 import { LlmProvider, type ExtractionRequest, type ExtractionResponse, type LlmUsage, type StreamHandle, type StreamRequest } from './llm.provider';
 
+const THINKING: Record<Env['GEMINI_THINKING_LEVEL'], ThinkingLevel> = {
+  minimal: ThinkingLevel.MINIMAL,
+  low: ThinkingLevel.LOW,
+  medium: ThinkingLevel.MEDIUM,
+  high: ThinkingLevel.HIGH,
+};
+
+const usageOf = (u: GenerateContentResponseUsageMetadata | undefined): LlmUsage => ({
+  inputTokens: u?.promptTokenCount ?? 0,
+  outputTokens: (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0),
+});
+
 export class GeminiProvider extends LlmProvider {
   readonly name = 'gemini';
   readonly model: string;
   private readonly client: GoogleGenAI;
+  private readonly thinkingLevel: ThinkingLevel;
 
   constructor(env: Env) {
     super();
     this.model = env.GEMINI_MODEL;
+    this.thinkingLevel = THINKING[env.GEMINI_THINKING_LEVEL];
     this.client = env.GOOGLE_GENAI_USE_VERTEXAI
       ? new GoogleGenAI({ vertexai: true, project: env.GOOGLE_CLOUD_PROJECT, location: env.GOOGLE_CLOUD_LOCATION })
       : new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
@@ -26,9 +40,8 @@ export class GeminiProvider extends LlmProvider {
         systemInstruction: EXTRACTION_SYSTEM_PROMPT,
         responseMimeType: 'application/json',
         responseJsonSchema: extractionJsonSchema(),
-        temperature: 0,
         maxOutputTokens: 4096,
-        thinkingConfig: { thinkingBudget: 0 },
+        thinkingConfig: { thinkingLevel: this.thinkingLevel },
         abortSignal: req.signal,
       },
     });
@@ -40,25 +53,24 @@ export class GeminiProvider extends LlmProvider {
     } catch (e) {
       throw new PermanentAiError('Resposta do modelo não é JSON válido', e);
     }
-    return {
-      raw,
-      usage: { inputTokens: res.usageMetadata?.promptTokenCount ?? 0, outputTokens: res.usageMetadata?.candidatesTokenCount ?? 0 },
-    };
+    return { raw, usage: usageOf(res.usageMetadata) };
   }
 
   async stream(req: StreamRequest): Promise<StreamHandle> {
-    const usage: LlmUsage = { inputTokens: 0, outputTokens: 0 };
+    let usage: LlmUsage = { inputTokens: 0, outputTokens: 0 };
     const gen = await this.client.models.generateContentStream({
       model: this.model,
       contents: [{ role: 'user', parts: [{ text: req.user }] }],
-      config: { systemInstruction: req.system, temperature: 0.2, maxOutputTokens: 2048, abortSignal: req.signal },
+      config: {
+        systemInstruction: req.system,
+        maxOutputTokens: 2048,
+        thinkingConfig: { thinkingLevel: this.thinkingLevel },
+        abortSignal: req.signal,
+      },
     });
     async function* chunks() {
       for await (const chunk of gen) {
-        if (chunk.usageMetadata) {
-          usage.inputTokens = chunk.usageMetadata.promptTokenCount ?? usage.inputTokens;
-          usage.outputTokens = chunk.usageMetadata.candidatesTokenCount ?? usage.outputTokens;
-        }
+        if (chunk.usageMetadata) usage = usageOf(chunk.usageMetadata);
         if (chunk.text) yield chunk.text;
       }
     }

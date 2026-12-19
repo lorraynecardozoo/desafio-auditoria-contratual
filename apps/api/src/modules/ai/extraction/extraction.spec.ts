@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { presentForModel } from '../generation.service';
 import { MockLlmProvider } from '../llm/mock.provider';
 import { EXTRACTION_EXAMPLES, EXTRACTION_SYSTEM_PROMPT, extractionUserPrompt, neutralizeDelimiters, qaUserPrompt } from '../llm/prompts';
 import { extractionJsonSchema, extractionOutputSchema, verifyGrounding, type ExtractedEvent } from './extraction.schema';
@@ -138,3 +139,27 @@ describe('Prompt do assistente', () => {
   });
 });
 
+describe('Schema enviado ao modelo', () => {
+  it('leva só a estrutura; regex e limites ficam na validação do servidor', () => {
+    const json = JSON.stringify(extractionJsonSchema());
+    expect(json).not.toMatch(/"(pattern|maxLength|minLength|maxItems)"/);
+    expect(json).toContain('"enum":["SUSPENSAO"');
+    expect(json).toContain('"required"');
+    const bad = { events: [{ type: 'SUSPENSAO', effectiveFrom: '01/03/2025', effectiveTo: null, amount: null, itemCode: null, unitPrice: null, literalQuote: 'Fica suspensa a execução.', confidence: 0.9 }] };
+    expect(extractionOutputSchema.safeParse(bad).success).toBe(false);
+  });
+});
+
+
+describe('Contexto do assistente apresentado ao modelo', () => {
+  it('formata valores, preços e datas como o usuário lê', () => {
+    const out = presentForModel({
+      saldo: { ceiling: '800000.00', available: '759200.00', entries: 5 },
+      eventos: [{ tipo: 'SUSPENSAO', de: '2025-03-01', ate: '2025-03-31', valor: null, preco: '850.0000' }],
+    });
+    expect(out).toEqual({
+      saldo: { ceiling: 'R$ 800.000,00', available: 'R$ 759.200,00', entries: 5 },
+      eventos: [{ tipo: 'SUSPENSAO', de: '01/03/2025', ate: '31/03/2025', valor: null, preco: 'R$ 850,00' }],
+    });
+  });
+});

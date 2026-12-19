@@ -21,7 +21,8 @@
     "typecheck": "npm run -w apps/api typecheck && npm run -w apps/web typecheck",
     "test": "npm run -w apps/api test",
     "test:int": "npm run -w apps/api test:int",
-    "test:e2e": "playwright test -c e2e/playwright.config.ts"
+    "test:e2e": "playwright test -c e2e/playwright.config.ts",
+    "eval:extraction": "npm run eval:extraction -w @auditoria/api --"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1"

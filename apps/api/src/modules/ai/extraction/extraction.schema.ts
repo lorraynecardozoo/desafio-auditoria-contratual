@@ -25,9 +25,23 @@ export const extractionOutputSchema = z.object({ events: z.array(extractedEventS
 export type ExtractedEvent = z.infer<typeof extractedEventSchema>;
 export type ExtractionOutput = z.infer<typeof extractionOutputSchema>;
 
+const SERVER_ONLY_KEYWORDS = new Set(['pattern', 'minLength', 'maxLength', 'minItems', 'maxItems', 'format']);
+
+function structural(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(structural);
+  if (!node || typeof node !== 'object') return node;
+  return Object.fromEntries(
+    Object.entries(node)
+      .filter(([k]) => !SERVER_ONLY_KEYWORDS.has(k))
+      .map(([k, v]) => [k, k === 'properties' ? Object.fromEntries(Object.entries(v as object).map(([pk, pv]) => [pk, structural(pv)])) : structural(v)]),
+  );
+}
+
+// Regex e limites de tamanho estouram a geração restrita do Gemini ("too many states");
+// o modelo recebe só a estrutura, e a validação estrita fica no zod, na resposta.
 export function extractionJsonSchema(): Record<string, unknown> {
   const { $schema: _ignored, ...schema } = z.toJSONSchema(extractionOutputSchema) as Record<string, unknown>;
-  return schema;
+  return structural(schema) as Record<string, unknown>;
 }
 
 export interface GroundingResult {
