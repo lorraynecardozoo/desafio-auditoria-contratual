@@ -59,11 +59,17 @@ com versões fixadas sem `^`. `overrides` corrigem as vulnerabilidades transitiv
 As que sobram são de ferramentas de desenvolvimento (`glob` via Jest) e não chegam às imagens. O Next 16 e o Prisma 7 foram
 evitados de propósito, porque majors recentes trazem risco de incompatibilidade sem ganho para o escopo.
 
+O modelo de IA é o `gemini-3.5-flash-lite`, substituto oficial do `gemini-2.5-flash` (descontinuado em dezembro de 2026),
+com raciocínio `minimal`. A escolha veio de uma avaliação com o modelo real (`npm run eval:extraction`): 100% de precisão,
+cobertura e citação verificada nos documentos de demonstração, com cerca de 1,7 s por documento. O `gemini-3.8-flash`
+ficou instável e lento no plano gratuito. O JSON Schema enviado ao modelo é estrutural; regex e limites ficam no zod,
+porque o schema completo excedia a geração restrita do Gemini.
+
 ## 4. Testes
 
 | Camada | O que garante | Quantidade |
 |---|---|---|
-| Unitários (Jest) | Resolver de vigência, LPU, regras, reconciliação, parsers da origem, grounding, resiliência, CASL, delimitação de prompt, exemplos do prompt testados, configuração da documentação | 135 |
+| Unitários (Jest) | Resolver de vigência, LPU, regras, reconciliação, parsers da origem, grounding, resiliência, CASL, delimitação de prompt, exemplos do prompt testados, configuração da documentação, schema estrutural do modelo, contexto formatado | 137 |
 | Integração (Jest, Postgres e Redis reais) | Concorrência do saldo, idempotência, retroatividade, DLQ, aprovação concorrente, HTTP, RBAC/ABAC, rate limit por conta, SSE, contrato OpenAPI e CSP da documentação | 62 |
 | E2E (Playwright, stack completa) | Sessão e cookie, CSP, isolamento regional (404), streaming não bloqueante, rejeição estruturada, aprovação humana, paginação, tema | 11 |
 

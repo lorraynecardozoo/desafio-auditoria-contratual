@@ -11,7 +11,7 @@ e **no produto** (os prompts que a aplicação envia ao Gemini).
 |---|---|---|
 | **Claude Code** (CLI da Anthropic) | Claude Opus 5.5 | Análise do enunciado, plano, implementação, testes, documentação e revisão |
 | Plugin **frontend-design** do Claude Code | Claude Opus 5.5 | Interface: identidade visual, tipografia, responsividade e revisão por screenshots |
-| **Gemini** (Vertex AI ou API key) | `gemini-2.5-flash` | No produto: extração de eventos, minuta ao fornecedor e perguntas sobre contratos (seção 2) |
+| **Gemini** (Vertex AI ou API key) | `gemini-3.5-flash-lite` | No produto: extração de eventos, minuta ao fornecedor e perguntas sobre contratos (seção 2) |
 
 A solução foi desenvolvida com o **Claude Code** (Anthropic) como assistente de engenharia, sob minha direção.
 
@@ -24,7 +24,7 @@ A solução foi desenvolvida com o **Claude Code** (Anthropic) como assistente d
 3. **Implementação incremental com verificação.** Cada etapa (domínio, ingestão, saldo, IA, BFF, interface) foi
    acompanhada de testes automatizados contra Postgres e Redis reais.
 4. **Verificação independente da IA.** O que prova que funciona não é a resposta do assistente:
-   - 135 testes unitários, 62 de integração e 11 E2E;
+   - 137 testes unitários, 62 de integração e 11 E2E;
    - lint, checagem de tipos e CI no GitHub;
    - `npm audit` sem vulnerabilidades de produção;
    - **testes de mutação**: quebrar o código de propósito (remover o `FOR UPDATE`, remover a paginação) e confirmar
@@ -69,6 +69,7 @@ A solução foi desenvolvida com o **Claude Code** (Anthropic) como assistente d
 | 6 | "Implemente o modo escuro com as opções claro, escuro e seguir o sistema. A preferência deve ser persistida e aplicada já na renderização do servidor, sem piscar e sem violar a CSP. Confira o contraste WCAG AA de todos os pares de cor, revise todas as telas no desktop e no celular e cubra a persistência com teste E2E." | Plano aprovado antes do código; tema com `light-dark()` e cookie lido no servidor, contraste conferido por cálculo |
 | 7 | "Revise os prompts do Gemini aplicando engenharia de prompt: estrutura por seções, exemplos few-shot sintéticos, critério de confiança explícito, tratamento de eventos hipotéticos, delimitação de todo conteúdo não confiável e testes que garantam que os exemplos sejam consistentes com a verificação do sistema." | Versões v2 dos três prompts (seção 2), com testes que validam os exemplos |
 | 8 | "Exponha a documentação OpenAPI da API com Swagger UI, gerando os schemas de corpo e query a partir dos mesmos schemas zod da validação, sem duplicar contratos. Documente autenticação bearer, perfis exigidos e rotas de streaming. Mantenha a segurança: documentação desligada em produção por padrão, CSP relaxada apenas na rota da documentação e token não persistido no navegador. Valide a API pelo Swagger cobrindo autenticação, validação, isolamento por regional, perfis e streaming, e cubra o contrato e os cabeçalhos com testes de integração." | Documentação em `/docs` com as 20 rotas; API validada pelo Swagger nos cenários pedidos; 3 testes novos |
+| 9 | "Verifique na documentação oficial do Google se o modelo Gemini configurado continua suportado. Se não estiver, migre para o modelo estável recomendado, ajustando a configuração aos parâmetros vigentes. Crie uma avaliação reprodutível da extração com o modelo real nos documentos de demonstração, medindo validade do schema, precisão, cobertura, citação verificada, latência e custo, e valide a minuta e o assistente com o modelo real." | Migração do `gemini-2.5-flash`, descontinuado, para o `gemini-3.5-flash-lite`; avaliação `npm run eval:extraction`; dois defeitos que o mock não revelava, corrigidos (abaixo) |
 
 ### Ajustes manuais e decisões de revisão
 
@@ -102,6 +103,10 @@ Decisões que tomei e problemas que encontrei revisando o que foi produzido:
 - **Documentação da API.** Pedi o Swagger para validar a API diretamente, sem depender da interface web. Exigi que
   os schemas viessem do `zod` já usado na validação, para a documentação não divergir do comportamento real, e que a
   exposição seguisse as mesmas regras de segurança do restante da API.
+- **Modelo de IA e avaliação real.** Ao configurar uma chave do Gemini, pedi para conferir a situação do modelo na
+  documentação oficial: o `gemini-2.5-flash` tinha sido descontinuado. Exigi a migração com base na documentação e uma
+  avaliação com o modelo real antes de dar a integração por concluída. A avaliação revelou dois defeitos que os testes
+  com o provedor simulado não mostravam.
 - **Prompts do Gemini.** Revisei os prompts da primeira versão e exigi uma versão com técnicas de engenharia de prompt
   e testes (seção 2).
 
@@ -109,8 +114,8 @@ Decisões que tomei e problemas que encontrei revisando o que foi produzido:
 
 | Risco | Mitigação |
 |---|---|
-| Código plausível, mas errado | Testes contra Postgres e Redis reais, testes de mutação e testes manuais |
-| Biblioteca ou API inexistente ou desatualizada | Checagem de tipos, build, versões fixadas e `npm audit` |
+| Código plausível, mas errado | Testes contra Postgres e Redis reais, testes de mutação, testes manuais e avaliação com o Gemini real |
+| Biblioteca, API ou modelo desatualizado | Checagem de tipos, build, versões fixadas, `npm audit` e consulta à documentação oficial, que revelou o modelo Gemini descontinuado |
 | Falha de segurança sutil | Requisitos de segurança explícitos; testes de isolamento por regional, rate limit por conta e injeção de prompt; validação da API pelo Swagger com cada perfil |
 | Problema que só aparece no uso real | Testes manuais e revisão por screenshots, que revelaram a falta de paginação na tela e problemas de layout no celular |
 | Dependência do assistente para entender o sistema | Decisões documentadas (`DECISIONS.md`, `ARCHITECTURE.md`) e domínio do código para explicar cada parte |
@@ -127,6 +132,11 @@ Problemas reais identificados (pela suíte de testes ou na revisão de código) 
 - **Grounding exigia a data de efeito da prorrogação na citação**, mas essa data não aparece no texto. A regra foi ajustada por tipo de evento.
 - **Rate limit por IP atrás do BFF**: todos os usuários dividiriam a mesma cota. Passou a ser por conta/usuário (teste de mutação incluso).
 - **Delimitador `</documento>` dentro do texto** poderia sair do bloco de dados. Agora é neutralizado (teste dedicado).
+- **Schema recusado pelo Gemini real** ("too many states"): regex e limites de tamanho do JSON Schema excediam a
+  geração restrita do modelo, e nenhuma extração real funcionaria. O modelo passou a receber o schema estrutural, e a
+  validação estrita continuou no zod, na resposta (teste dedicado).
+- **Números em formato de máquina no assistente** ("759200.00", "2025-03-01"): o contexto passou a ser formatado pelo
+  sistema antes de ir ao modelo (teste dedicado).
 - **Valor sem formatação na minuta** ("R$ 6800.00"): os fatos enviados ao modelo passaram a usar o formatador monetário determinístico do sistema.
 
 ## 2. IA no produto: prompts do Gemini
@@ -136,9 +146,14 @@ A chave incremental da extração inclui a versão: mudar o prompt reprocessa os
 
 | Versão | Uso | Configuração |
 |---|---|---|
-| `extract-v2` | Extração de eventos jurídicos (GED e `ds_obs_juridica`) | `temperature: 0`, `thinkingBudget: 0`, `responseMimeType: application/json`, `responseJsonSchema` gerado do schema zod |
-| `notify-v2` | Minuta de notificação ao fornecedor (streaming) | `temperature: 0.2`; fatos calculados pelo sistema em `<fatos>`; revisão humana obrigatória |
-| `qa-v2` | Assistente do contrato (streaming) | `temperature: 0.2`; contexto calculado pelo sistema em `<contexto>` e pergunta em `<pergunta>` |
+| `extract-v2` | Extração de eventos jurídicos (GED e `ds_obs_juridica`) | `thinkingLevel: minimal`, `responseMimeType: application/json`, `responseJsonSchema` estrutural gerado do schema zod |
+| `notify-v2` | Minuta de notificação ao fornecedor (streaming) | `thinkingLevel: minimal`; fatos calculados e formatados pelo sistema em `<fatos>`; revisão humana obrigatória |
+| `qa-v2` | Assistente do contrato (streaming) | `thinkingLevel: minimal`; contexto calculado e formatado pelo sistema em `<contexto>` e pergunta em `<pergunta>` |
+
+Modelo: `gemini-3.5-flash-lite`, configurável em `GEMINI_MODEL`. Ele é o substituto oficial do `gemini-2.5-flash`,
+descontinuado pelo Google em dezembro de 2026. Nos modelos Gemini 3.5 em diante, `temperature`, `top_p` e `top_k` foram
+descontinuados e o raciocínio é controlado por `thinkingLevel`. O nível `minimal` reduz latência e custo nas três tarefas,
+que são de cópia, estruturação e redação a partir de fatos já calculados.
 
 ### Técnicas aplicadas
 
@@ -154,7 +169,8 @@ A chave incremental da extração inclui a versão: mudar o prompt reprocessa os
 | Saída estruturada | JSON Schema gerado do mesmo schema zod que valida a resposta | Uma única fonte de verdade para o formato |
 | Recusa explícita e marcadores | Frase fixa para informação ausente no assistente; `[nome do fornecedor]` na minuta | O modelo não preenche lacunas com invenção |
 | Restrições de estilo e tamanho | Limite de palavras e de frases, texto simples | Saída previsível, revisável e mais barata |
-| Temperatura por tarefa | 0 na extração (cópia e estruturação), 0.2 na redação | Reprodutibilidade onde importa e fluidez onde ajuda |
+| Fatos formatados pelo sistema | Valores em reais e datas no formato brasileiro antes de entrar em `<fatos>` e `<contexto>` | O modelo copia sem converter, e nenhuma conta ou formatação numérica fica com ele |
+| Schema estrutural para o modelo | O modelo recebe tipos, enum e campos obrigatórios; regex e limites ficam na validação do servidor | Mantém a validação estrita sem exceder a capacidade de geração restrita do Gemini |
 
 ### `extract-v2`: sistema
 
@@ -319,8 +335,23 @@ O prompt é só a primeira camada. O que garante o comportamento é código:
 
 | De → para | Mudança |
 |---|---|
-| v1 → v2 | Estrutura por seções, exemplos few-shot sintéticos e testados, critério de confiança, regra para eventos hipotéticos, citação ajustada às datas derivadas, pergunta delimitada em `<pergunta>`, marcadores para dado ausente, limites de estilo e tamanho, fatos monetários formatados pelo sistema |
+| v1 → v2 (modelo `gemini-3.5-flash-lite`) | Estrutura por seções, exemplos few-shot sintéticos e testados, critério de confiança, regra para eventos hipotéticos, citação ajustada às datas derivadas, pergunta delimitada em `<pergunta>`, marcadores para dado ausente, limites de estilo e tamanho, fatos monetários formatados pelo sistema, `thinkingLevel` no lugar de `temperature`/`thinkingBudget`, schema estrutural para o modelo e contexto do assistente formatado |
 
-O provedor `mock` (padrão) implementa o mesmo contrato do Gemini e permite rodar tudo sem custo nem chave.
-A suíte automatizada valida os prompts com esse provedor; a medição de qualidade contra o Gemini real requer uma
-chave configurada no `.env`.
+### Avaliação com o Gemini real
+
+`npm run eval:extraction` roda a extração com o modelo real nos 8 documentos da base de demonstração, sem gravar nada.
+Para cada documento, o script confere o JSON contra o schema, a citação contra o documento e os eventos contra a
+referência determinística. O conjunto inclui documentos sem evento e uma tentativa de injeção.
+
+| Modelo | Raciocínio | JSON válido | Precisão | Cobertura | Citação verificada | Latência média | Custo do lote |
+|---|---|---|---|---|---|---|---|
+| `gemini-3.5-flash-lite` | minimal | 7/7 | 100% | 100% | 100% | ≈ 1,7 s | ≈ US$ 0,006 |
+| `gemini-3.8-flash` | low | 0/5 | - | - | - | acima de 20 s | - |
+
+No `gemini-3.5-flash-lite`, um dos 8 documentos recebeu 503 (alta demanda) na primeira execução; no sistema, esse erro
+é tratado por retry e DLQ. O `gemini-3.8-flash`, no plano gratuito, respondeu 503, excedeu o timeout de 20 s e esgotou a
+cota, por isso não foi adotado. A minuta e o assistente também foram verificados com o modelo real: a minuta usou os
+marcadores de dado ausente, e o assistente recusou uma pergunta sobre outro contrato e uma tentativa de revelar o prompt.
+
+O provedor `mock` (padrão) implementa o mesmo contrato do Gemini e permite rodar tudo sem custo nem chave. A suíte
+automatizada usa esse provedor; a avaliação acima usa o modelo real.

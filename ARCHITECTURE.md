@@ -112,8 +112,9 @@ uma regra nova é uma classe com testes. O núcleo não muda. Uma falha em um pl
 
 ## 5. Estimativa FinOps
 
-Premissas: Gemini 2.5 Flash a US$ 0,30 por 1M tokens de entrada e US$ 2,50 por 1M de saída (valores configuráveis no `.env`;
-confira a tabela vigente). A carga considerada é de 5 mil contratos e 20 mil documentos novos ou alterados por mês.
+Premissas: Gemini 3.5 Flash-Lite a US$ 0,30 por 1M tokens de entrada e US$ 2,50 por 1M de saída, com os tokens de raciocínio
+cobrados como saída (valores configuráveis no `.env`; confira a tabela vigente). Na medição real com a base de demonstração,
+a extração consumiu cerca de 1.500 tokens de entrada e 160 de saída por documento, abaixo da premissa da tabela. A carga considerada é de 5 mil contratos e 20 mil documentos novos ou alterados por mês.
 
 | Uso | Tokens por chamada (entrada/saída) | Volume/mês | Custo/mês |
 |---|---|---|---|

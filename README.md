@@ -80,6 +80,21 @@ GOOGLE_GENAI_USE_VERTEXAI=true
 GOOGLE_CLOUD_PROJECT=seu-projeto
 ```
 
+A chave de desenvolvimento é gerada gratuitamente no [Google AI Studio](https://aistudio.google.com) (**Get API key**).
+No plano gratuito os limites são baixos e o conteúdo enviado pode ser usado pelo Google: use apenas dados de demonstração.
+Depois de editar o `.env`, reinicie a API e o worker.
+
+O modelo padrão é `gemini-3.5-flash-lite` (`GEMINI_MODEL`), substituto oficial do `gemini-2.5-flash`, descontinuado em
+dezembro de 2026. Para medir a extração com o modelo real nos documentos da base de demonstração:
+
+```bash
+npm run eval:extraction                              # modelo do .env
+npm run eval:extraction -- --model gemini-3.6-flash  # comparar outro modelo
+```
+
+O script não grava nada no banco. Para cada documento, ele confere o JSON contra o schema, a citação literal contra o
+documento e os eventos contra a referência determinística, e informa precisão, cobertura, tokens, custo e latência.
+
 ## Testes
 
 ```bash
