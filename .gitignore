@@ -12,3 +12,5 @@ apps/api/src/generated/
 *.tsbuildinfo
 # gerado pelo Next (aponta para .next ou .next-e2e conforme o último build)
 apps/web/next-env.d.ts
+
+.claude/settings.local.json
