@@ -25,6 +25,7 @@ jobs:
           NEON_URL: ${{ secrets.NEON_DATABASE_URL }}
         run: |
           BASE="${NEON_URL%%\?*}"
+          BASE="${BASE/-pooler./.}"   # conexão direta (o pooler descarta o search_path)
           echo "::add-mask::$BASE"
           echo "PSQL_URL=$BASE?sslmode=require" >> "$GITHUB_ENV"
           echo "DATABASE_URL=$BASE?sslmode=require&schema=audit" >> "$GITHUB_ENV"
@@ -34,9 +35,15 @@ jobs:
       - name: Base de origem simulada (schema origem)
         run: |
           # O papel origem_reader é omitido: o Neon recusa a senha fraca do script local.
-          sed '/-- Papel somente-leitura/,$d' db/origem/001_schema_origem.sql > /tmp/001.sql
-          psql "$PSQL_URL" -v ON_ERROR_STOP=1 -f /tmp/001.sql
-          psql "$PSQL_URL" -v ON_ERROR_STOP=1 -f db/origem/002_seed_origem.sql
+          if [ "$(psql "$PSQL_URL" -tAc "select to_regclass('origem.tb_contratos_mestre') is not null")" = "t" ]; then
+            echo "Schema origem já existe; pulando."
+          else
+            sed '/-- Papel somente-leitura/,$d' db/origem/001_schema_origem.sql > /tmp/001.sql
+            psql "$PSQL_URL" -v ON_ERROR_STOP=1 -f /tmp/001.sql
+            psql "$PSQL_URL" -v ON_ERROR_STOP=1 -f db/origem/002_seed_origem.sql
+          fi
+          # O código usa SQL bruto sem prefixo de schema: fixa o search_path no papel do banco.
+          psql "$PSQL_URL" -v ON_ERROR_STOP=1 -c "ALTER ROLE CURRENT_USER SET search_path = audit, public"
 
       - run: npm ci
       - name: Migrações Prisma
