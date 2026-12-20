@@ -1,0 +1,49 @@
+name: Setup do banco (Neon)
+
+# Rodar UMA vez, manualmente: Actions > "Setup do banco (Neon)" > Run workflow.
+# Precisa do segredo NEON_DATABASE_URL (connection string do Neon).
+on:
+  workflow_dispatch:
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: development
+      QUEUE_DRIVER: inline
+      AI_PROVIDER: mock
+      AI_MOCK_STREAM_LATENCY_MS: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Montar URLs do banco
+        env:
+          NEON_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          BASE="${NEON_URL%%\?*}"
+          echo "::add-mask::$BASE"
+          echo "PSQL_URL=$BASE?sslmode=require" >> "$GITHUB_ENV"
+          echo "DATABASE_URL=$BASE?sslmode=require&schema=audit" >> "$GITHUB_ENV"
+          echo "ORIGEM_DATABASE_URL=$BASE?sslmode=require" >> "$GITHUB_ENV"
+          echo "JWT_SECRET=$(openssl rand -base64 48)" >> "$GITHUB_ENV"
+
+      - name: Base de origem simulada (schema origem)
+        run: |
+          # O papel origem_reader é omitido: o Neon recusa a senha fraca do script local.
+          sed '/-- Papel somente-leitura/,$d' db/origem/001_schema_origem.sql > /tmp/001.sql
+          psql "$PSQL_URL" -v ON_ERROR_STOP=1 -f /tmp/001.sql
+          psql "$PSQL_URL" -v ON_ERROR_STOP=1 -f db/origem/002_seed_origem.sql
+
+      - run: npm ci
+      - name: Migrações Prisma
+        run: npm run -w apps/api db:migrate
+      - name: Seed de demonstração
+        env:
+          SEED_PASSWORD: ${{ secrets.SEED_PASSWORD }}
+        run: |
+          if [ -z "$SEED_PASSWORD" ]; then unset SEED_PASSWORD; fi
+          npm run -w apps/api db:seed
