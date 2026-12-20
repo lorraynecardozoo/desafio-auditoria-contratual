@@ -85,3 +85,25 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -f apps/api/Dockerfile --target runtime -t auditoria-api:ci .
       - run: docker build -f apps/web/Dockerfile -t auditoria-web:ci .
+
+  migrate:
+    name: Migrações no banco de produção (Neon)
+    # Só em push na main e só depois de tudo passar. O Render (Auto-Deploy: After CI Checks Pass)
+    # espera este job terminar para publicar a API.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [quality, integration, e2e, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc }
+      - name: prisma migrate deploy
+        env:
+          NEON_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          BASE="${NEON_URL%%\?*}"
+          BASE="${BASE/-pooler./.}"
+          echo "::add-mask::$BASE"
+          export DATABASE_URL="$BASE?sslmode=require&schema=audit"
+          npx --yes prisma@6.19.3 migrate deploy --schema apps/api/prisma/schema.prisma
