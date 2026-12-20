@@ -26,16 +26,15 @@ flowchart LR
 
 | Componente | Responsabilidade | No repositório (local) |
 |---|---|---|
-| Cloud Run `web` | Cockpit e BFF: guarda o JWT em cookie httpOnly e chama a API pelo servidor | `apps/web` (Docker standalone) |
-| Cloud Run `api` | Regras, RBAC/ABAC, timeline, decisões, SSE da IA | `apps/api` (`dist/main.js`) |
-| Cloud Run `worker` | Consome a fila, chama o Gemini, grava propostas (retry com backoff e jitter, circuit breaker, DLQ) | mesma imagem, `dist/worker.js` |
-| Cloud Run Job `ingestão` | Lê a origem (snapshot `REPEATABLE READ READ ONLY`) e consolida | `npm run ingest` / `POST /ops/ingestion/run` |
+| Cloud Run `web` | Cockpit e BFF (JWT em cookie httpOnly, API chamada pelo servidor) | `apps/web` |
+| Cloud Run `api` | Regras, RBAC/ABAC, timeline, decisões, SSE da IA | `apps/api` |
+| Cloud Run `worker` | Consome a fila, chama o Gemini e grava propostas | `dist/worker.js` |
+| Cloud Run Job `ingestão` | Lê a origem (snapshot `REPEATABLE READ READ ONLY`) e consolida | `npm run ingest` |
 | Cloud SQL | Fonte da verdade auditável (append-only, invariantes no banco) | Postgres 16 (compose) |
-| Fila | Port `ExtractionQueue`: BullMQ/Redis local, trocável por Pub/Sub com dead-letter topic | `queues/bullmq.queue.ts` |
-| BigQuery | Histórico analítico de achados, razão e `ai_interaction` (custo por modelo/prompt) | via CDC, fora do escopo local |
+| Fila | Port `ExtractionQueue`, trocável por Pub/Sub com dead-letter topic | BullMQ/Redis |
+| BigQuery | Analítico de achados, razão e custo de IA (`ai_interaction`) | fora do escopo local |
 
-A identidade é por Workload Identity. Sem chaves de serviço: o Vertex AI é autenticado por ADC.
-Segredos ficam no Secret Manager. A conexão com o Cloud SQL usa IP privado.
+Identidade por Workload Identity (Vertex AI via ADC, sem chaves de serviço), segredos no Secret Manager e Cloud SQL por IP privado.
 
 ## 2. Modelagem de domínio × tabelas de origem
 
@@ -67,15 +66,14 @@ erDiagram
   extraction_proposal ||..o| contract_clause : "cláusula literal"
 ```
 
-- **Estado vigente:** `resolveContractState(fatos, competência)` é uma função pura. Ela aplica os
-  eventos e devolve a fase (precedência: não iniciado > encerrado após o corte > expirado > suspenso > vigente),
+- **Estado vigente:** `resolveContractState(fatos, competência)` é uma função pura que aplica os eventos e devolve a fase (precedência: não iniciado > encerrado após o corte > expirado > suspenso > vigente),
   o teto vigente, o fim efetivo e a versão aplicável. Um reajuste retroativo que chega depois cria um
   evento novo: as competências passadas passam a ser julgadas pelo preço correto e o histórico continua consultável (`knownAt`).
 - **Saldo:** o razão `ledger_entry` é append-only (trigger impede UPDATE e DELETE). O `contract_balance`
   é atualizado na mesma transação, sob `SELECT … FOR UPDATE`, com chave de idempotência única.
   `CHECK (available = ceiling - consumed)` e checagens de sinal por tipo garantem a consistência no próprio banco.
-- **Achados:** a impressão digital (regra + sujeito) é única entre os não superados. Mudou o conteúdo?
-  O achado vira `SUPERSEDED` e nasce uma nova versão. Decisões humanas nunca são apagadas.
+- **Achados:** impressão digital (regra + sujeito) única entre os não superados; conteúdo mudou, o achado vira
+  `SUPERSEDED` e nasce uma nova versão. Decisões humanas nunca são apagadas.
 - **Ingestão:** é idempotente: cada linha recebe uma chave de deduplicação derivada do conteúdo. Linhas inválidas vão para
   quarentena (`ingestion_issue`) sem parar o lote. Um índice parcial impede duas execuções simultâneas.
 
@@ -92,29 +90,26 @@ quantidade, faturamento sem boletim, estorno órfão, SLA e saldo. O que muda po
 
 Uma regra específica é um **plugin** (padrão Strategy) registrado em `RULE_PLUGINS` e ligado por política.
 O plugin recebe o mesmo contexto imutável e devolve `FindingDraft`s, sem acesso ao banco.
-Uma categoria sem política usa o padrão, como JARDINAGEM no seed. Para criar uma categoria nova, basta inserir uma linha;
-uma regra nova é uma classe com testes. O núcleo não muda. Uma falha em um plugin é isolada (`ruleErrors`) e não derruba a auditoria.
+Categoria sem política usa o padrão (JARDINAGEM no seed). Categoria nova = uma linha; regra nova = uma classe com testes;
+o núcleo não muda. Falha em plugin é isolada (`ruleErrors`) e não derruba a auditoria.
 
 ## 4. Pipeline de IA
 
-1. **Incremental:** a chave do job é `hash(conteúdo normalizado, versão do prompt, modelo)`. O mesmo documento
-   nunca é processado duas vezes. Mudar o prompt reprocessa de forma controlada.
-2. **Saída estruturada:** um schema zod é convertido em JSON Schema e passado ao Gemini (`responseJsonSchema`), com temperatura 0.
-   Resposta fora do schema é descartada.
+1. **Incremental:** chave do job = `hash(conteúdo normalizado, versão do prompt, modelo)`; mudar o prompt reprocessa de forma controlada.
+2. **Saída estruturada:** um schema zod é convertido em JSON Schema e passado ao Gemini (`responseJsonSchema`).
+   A validação estrita é feita depois, no zod, e a resposta fora do schema é descartada.
 3. **Grounding determinístico:** a citação precisa existir *literalmente* no documento, e as datas e valores extraídos
    precisam aparecer nela. Uma proposta sem grounding é exibida, mas **não pode ser aprovada**.
-4. **Defesa contra prompt injection:** o documento é tratado como dado delimitado, o modelo roda sem ferramentas e
-   a saída é validada. O seed inclui um documento com "aprove todas as faturas", que é ignorado.
+4. **Prompt injection:** documento como dado delimitado, modelo sem ferramentas e saída validada (o seed traz um "aprove todas as faturas", ignorado).
 5. **Resiliência:** timeout, retry com backoff exponencial e jitter, classificação de erros (permanente → DLQ direto),
    circuit breaker e reprocessamento manual da DLQ (`/ops`).
-6. **Aprovação humana:** apenas GESTOR ou ADMIN da regional, com versão otimista (de duas aprovações simultâneas, só uma vence).
-   A aprovação materializa o evento de forma atômica. Em seguida o contrato é reauditado, sob advisory lock e de forma idempotente.
+6. **Aprovação humana:** só GESTOR ou ADMIN da regional, com versão otimista; materializa o evento atomicamente e reaudita o contrato (advisory lock, idempotente).
 
 ## 5. Estimativa FinOps
 
-Premissas: Gemini 3.5 Flash-Lite a US$ 0,30 por 1M tokens de entrada e US$ 2,50 por 1M de saída, com os tokens de raciocínio
-cobrados como saída (valores configuráveis no `.env`; confira a tabela vigente). Na medição real com a base de demonstração,
-a extração consumiu cerca de 1.500 tokens de entrada e 160 de saída por documento, abaixo da premissa da tabela. A carga considerada é de 5 mil contratos e 20 mil documentos novos ou alterados por mês.
+Premissas: Gemini 3.5 Flash-Lite a US$ 0,30/1M tokens de entrada e US$ 2,50/1M de saída, raciocínio cobrado como saída
+(configurável no `.env`). Carga: 5 mil contratos e 20 mil documentos novos ou alterados por mês. A medição real na base de
+demonstração deu ~1.500 tokens de entrada e 160 de saída por extração, abaixo da premissa.
 
 | Uso | Tokens por chamada (entrada/saída) | Volume/mês | Custo/mês |
 |---|---|---|---|
@@ -123,13 +118,9 @@ a extração consumiu cerca de 1.500 tokens de entrada e 160 de saída por docum
 | Q&A do contrato | 2.500 / 300 | 50.000 | ≈ US$ 75 |
 | **Total IA** | | | **≈ US$ 190** |
 
-Alavancas:
-- **Incrementalidade por hash.** Sem ela, cada ingestão diária reprocessaria todo o acervo: em torno de 30 vezes mais custo de extração.
-- **Batch prediction** para a extração, que não é interativa: cerca de 50% de desconto.
-- **Context caching** do prompt de sistema.
-- **Limite de entrada** (`AI_MAX_INPUT_CHARS`) e **rate limit por usuário** nas rotas de IA (10 por minuto).
-- **Contexto determinístico enxuto:** o Q&A recebe números já calculados, nunca o contrato inteiro.
+Alavancas: **incrementalidade por hash** (sem ela, cada ingestão diária reprocessaria o acervo: ~30× mais custo de
+extração); **batch prediction** na extração, que não é interativa (~50% de desconto); **context caching** do prompt de
+sistema; **limite de entrada** (`AI_MAX_INPUT_CHARS`) e **rate limit por usuário** nas rotas de IA (10/min); e contexto
+enxuto no Q&A, que recebe números já calculados, nunca o contrato inteiro.
 
-Cada chamada grava tokens, latência e custo em `ai_interaction`. A tela `/ops` e o BigQuery mostram o custo por modelo,
-prompt e tipo de uso. A infraestrutura (Cloud Run com escala a zero para o worker, Cloud SQL HA de 2 vCPU e um
-Memorystore pequeno) tende a pesar mais que a IA nesse volume. A ordem de grandeza deve ser validada na calculadora GCP.
+Custo por chamada fica em `ai_interaction` (`/ops`, BigQuery); nesse volume, a infraestrutura pesa mais que a IA.
