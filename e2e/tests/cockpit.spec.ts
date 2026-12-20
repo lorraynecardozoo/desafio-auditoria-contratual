@@ -16,6 +16,24 @@ test.describe('Autenticação e sessão', () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
+  test('botão de olho mostra e oculta a senha sem perder o valor digitado', async ({ page }) => {
+    await page.goto('/login');
+    const password = page.getByTestId('login-password');
+    const toggle = page.getByTestId('login-password-toggle');
+    await password.fill('Demo@2025!');
+    await expect(password).toHaveAttribute('type', 'password');
+    await expect(toggle).toHaveAccessibleName('Mostrar senha');
+
+    await toggle.click();
+    await expect(password).toHaveAttribute('type', 'text');
+    await expect(toggle).toHaveAccessibleName('Ocultar senha');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(password).toHaveValue('Demo@2025!');
+
+    await toggle.click();
+    await expect(password).toHaveAttribute('type', 'password');
+  });
+
   test('token fica em cookie httpOnly/SameSite=Strict e as respostas trazem CSP com nonce', async ({ page, context }) => {
     await login(page, 'auditor.sudeste@demo.local');
     const cookie = (await context.cookies()).find((c) => c.name === 'auditoria_session');

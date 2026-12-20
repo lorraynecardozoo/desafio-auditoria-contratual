@@ -1,7 +1,8 @@
 'use client';
 
-import { useActionState, useRef } from 'react';
+import { useActionState, useRef, useState } from 'react';
 import { loginAction, type ActionState } from '@/app/actions';
+import { IconEye, IconEyeOff } from '@/components/icons';
 
 const DEMO = [
   { email: 'auditor.sudeste@demo.local', label: 'Auditora, Sudeste', role: 'decide exceções' },
@@ -14,6 +15,8 @@ export function LoginForm({ showDemo }: { showDemo: boolean }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(loginAction, {});
   const emailRef = useRef<HTMLInputElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
+  const [showPass, setShowPass] = useState(false);
+  const passTip = showPass ? 'Ocultar senha' : 'Mostrar senha';
 
   return (
     <form action={action} className="stack" style={{ marginTop: 22 }} noValidate>
@@ -23,7 +26,31 @@ export function LoginForm({ showDemo }: { showDemo: boolean }) {
       </label>
       <label className="field">
         Senha
-        <input ref={passRef} name="password" type="password" autoComplete="current-password" required maxLength={200} data-testid="login-password" />
+        <span className="password-field">
+          <input
+            ref={passRef}
+            name="password"
+            type={showPass ? 'text' : 'password'}
+            autoComplete="current-password"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            required
+            maxLength={200}
+            data-testid="login-password"
+          />
+          <button
+            type="button"
+            className="field-icon-btn has-tip"
+            onClick={() => setShowPass((v) => !v)}
+            aria-label={passTip}
+            aria-pressed={showPass}
+            data-tip={passTip}
+            data-testid="login-password-toggle"
+          >
+            {showPass ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+          </button>
+        </span>
       </label>
       {state.error ? (
         <div className="alert alert-danger" role="alert">

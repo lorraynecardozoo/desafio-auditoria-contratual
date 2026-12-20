@@ -24,7 +24,7 @@ A solução foi desenvolvida com o **Claude Code** (Anthropic) como assistente d
 3. **Implementação incremental com verificação.** Cada etapa (domínio, ingestão, saldo, IA, BFF, interface) foi
    acompanhada de testes automatizados contra Postgres e Redis reais.
 4. **Verificação independente da IA.** O que prova que funciona não é a resposta do assistente:
-   - 137 testes unitários, 62 de integração e 13 E2E;
+   - 137 testes unitários, 62 de integração e 14 E2E;
    - lint, checagem de tipos e CI no GitHub;
    - `npm audit` sem vulnerabilidades de produção;
    - **testes de mutação**: quebrar o código de propósito (remover o `FOR UPDATE`, remover a paginação) e confirmar
@@ -72,6 +72,7 @@ A solução foi desenvolvida com o **Claude Code** (Anthropic) como assistente d
 | 9 | "Verifique na documentação oficial do Google se o modelo Gemini configurado continua suportado. Se não estiver, migre para o modelo estável recomendado, ajustando a configuração aos parâmetros vigentes. Crie uma avaliação reprodutível da extração com o modelo real nos documentos de demonstração, medindo validade do schema, precisão, cobertura, citação verificada, latência e custo, e valide a minuta e o assistente com o modelo real." | Migração do `gemini-2.5-flash`, descontinuado, para o `gemini-3.5-flash-lite`; avaliação `npm run eval:extraction`; dois defeitos que o mock não revelava, corrigidos (abaixo) |
 | 10 | "No filtro \"Ver o contrato numa data\", exiba e aceite a data no formato dd/mm/aaaa, independentemente do idioma do navegador, com máscara de digitação e um botão que abra um calendário para seleção. Recuse datas inexistentes com mensagem clara, mantenha compatíveis os links no formato ISO e o funcionamento sem JavaScript, e cubra o comportamento com teste E2E." | Campo de data com máscara e calendário nativo; servidor aceita dd/mm/aaaa e ISO; teste E2E novo |
 | 11 | "Nas listas de contratos e de exceções, a abertura do registro depende de clicar no nome, o que não é evidente. Adicione em cada linha um botão de visualizar com ícone de olho, nome acessível e tooltip, mantendo o link no nome, sem quebrar o layout no celular, e cubra com teste E2E." | Botão de visualizar nas duas listas; dois problemas de layout no celular corrigidos (abaixo) |
+| 12 | "No campo de senha do login, adicione um botão com ícone de olho para mostrar e ocultar a senha, no mesmo padrão visual do botão de calendário. O estado deve ser anunciado a leitores de tela (nome acessível e `aria-pressed`), sem perder o valor digitado nem desativar o preenchimento automático do navegador, e sem script inline. Cubra com teste E2E." | Botão de olho com tooltip e estado acessível; campo sem correção ou capitalização automática quando visível; teste E2E novo |
 
 ### Ajustes manuais e decisões de revisão
 

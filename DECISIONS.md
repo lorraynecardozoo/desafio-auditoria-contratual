@@ -50,7 +50,7 @@ precisão, cobertura e citação verificada, ~1,7 s por documento. O `gemini-3.8
 |---|---|---|
 | Unitários (Jest) | Vigência, LPU, regras, reconciliação, parsers da origem, grounding, resiliência, CASL, prompts e schema do modelo | 137 |
 | Integração (Jest, Postgres e Redis reais) | Concorrência do saldo, idempotência, retroatividade, DLQ, aprovação concorrente, HTTP, RBAC/ABAC, rate limit, SSE, OpenAPI | 62 |
-| E2E (Playwright, stack completa) | Sessão e cookie, CSP, isolamento regional (404), streaming não bloqueante, rejeição estruturada, aprovação humana, paginação, tema | 13 |
+| E2E (Playwright, stack completa) | Sessão e cookie, CSP, isolamento regional (404), streaming não bloqueante, rejeição estruturada, aprovação humana, paginação, tema | 14 |
 
 Mutação manual: remover o `FOR UPDATE` derruba 3 testes de concorrência.
 
