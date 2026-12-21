@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
 export interface SseEvent {
-  event: 'meta' | 'token' | 'done' | 'error';
+  event: 'meta' | 'token' | 'reset' | 'done' | 'error';
   data: unknown;
 }
 

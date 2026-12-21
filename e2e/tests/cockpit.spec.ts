@@ -87,13 +87,27 @@ test.describe('Workspace de exceção', () => {
     expect(full.length).toBeGreaterThan(partial.length);
   });
 
+  test('minuta refeita após interrupção não mantém o texto parcial', async ({ page }) => {
+    const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    await page.route('**/api/findings/*/draft', (route) =>
+      route.fulfill({
+        contentType: 'text/event-stream',
+        body: sse('token', { text: 'texto parcial' }) + sse('reset', {}) + sse('token', { text: 'Minuta completa.' }) + sse('done', {}),
+      }),
+    );
+    await login(page, 'gestor@demo.local');
+    await openFinding(page, 'BALANCE_EXCEEDED');
+    await expect(page.getByTestId('draft-done')).toBeVisible();
+    await expect(page.getByTestId('draft-text')).toHaveText('Minuta completa.');
+  });
+
   test('valores dos lançamentos e a fonte cabem nos painéis em 1366 px', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 900 });
     await login(page, 'gestor@demo.local');
     for (const rule of ['BALANCE_EXCEEDED', 'LPU_PRICE_DIVERGENCE']) {
       await openFinding(page, rule);
       const clipped = await page
-        .locator('.workspace .table-wrap, .workspace .alert')
+        .locator('.workspace .table-wrap, .workspace .alert, .workspace .ledger-line')
         .evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
       expect(clipped).toEqual([]);
     }
@@ -117,6 +131,7 @@ test.describe('Workspace de exceção', () => {
     await page.reload();
     await expect(page.getByTestId('decision-final')).toContainText('Rejeitado');
     await expect(page.getByRole('cell', { name: 'Deflator dispensado pelo termo de ajuste de conduta de 2025.' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Rejeitou' })).toBeVisible();
     await expect(page.getByTestId('btn-reject')).toHaveCount(0);
   });
 });
@@ -229,6 +244,18 @@ test.describe('Tema', () => {
 });
 
 test.describe('Contrato numa data', () => {
+  test('as páginas de contrato cabem na largura do celular', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page, 'admin@demo.local');
+    for (const id of ['CT-1001', 'CT-1002', 'CT-1003', 'CT-1004', 'CT-1005']) {
+      await page.goto(`/contracts/${id}`);
+      await expect(page.getByRole('heading', { name: `Contrato ${id}` })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      const clipped = await page.locator('.balance > div').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).length);
+      expect(clipped).toBe(0);
+    }
+  });
+
   test('a lista de contratos abre o contrato pelo botão de visualizar', async ({ page }) => {
     await login(page, 'auditor.sul@demo.local');
     await page.goto('/contracts');

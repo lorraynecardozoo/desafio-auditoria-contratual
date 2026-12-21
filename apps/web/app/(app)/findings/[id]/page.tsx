@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Exceção' };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DECISION_LABELS: Record<string, string> = { CONFIRM: 'Confirmou', REJECT: 'Rejeitou' };
+const DECISION_LABELS: Record<string, string> = { CONFIRMED: 'Confirmou', REJECTED: 'Rejeitou' };
 
 export default async function FindingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

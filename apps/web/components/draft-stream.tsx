@@ -30,6 +30,10 @@ export function DraftStream({ findingId }: { findingId: string }) {
           setPhase('streaming');
           setText((prev) => prev + (msg.data as { text: string }).text);
         }
+        if (msg.event === 'reset') {
+          setText('');
+          setPhase('waiting');
+        }
         if (msg.event === 'error') throw new Error((msg.data as { message: string }).message);
         if (msg.event === 'done') setPhase('done');
       }

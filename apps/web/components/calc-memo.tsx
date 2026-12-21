@@ -26,7 +26,7 @@ export function CalcMemo({ steps }: { steps: CalcStep[] }) {
           <div className="ledger-line">
             <span className="label">{s.label}</span>
             <span className="dots" aria-hidden="true" />
-            <span className="value">{render(s)}</span>
+            <span className={s.kind === 'text' ? 'value text' : 'value'}>{render(s)}</span>
           </div>
           {s.note ? <div className="note">{s.note}</div> : null}
         </li>

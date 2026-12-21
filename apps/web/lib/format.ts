@@ -3,7 +3,9 @@ const numFmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 });
 
 export const brl = (v: string | number | null | undefined) => (v === null || v === undefined ? '—' : brlFmt.format(Number(v)));
 export const price = (v: string | number | null | undefined) =>
-  v === null || v === undefined ? '—' : `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+  v === null || v === undefined
+    ? '—'
+    : `${Number(v) < 0 ? '-' : ''}R$ ${Math.abs(Number(v)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
 export const num = (v: string | number | null | undefined) => (v === null || v === undefined ? '—' : numFmt.format(Number(v)));
 
 export const dateBr = (iso: string | null | undefined) => {

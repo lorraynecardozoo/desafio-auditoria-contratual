@@ -24,7 +24,7 @@ A solução foi desenvolvida com o **Claude Code** (Anthropic) como assistente d
 3. **Implementação incremental com verificação.** Cada etapa (domínio, ingestão, saldo, IA, BFF, interface) foi
    acompanhada de testes automatizados contra Postgres e Redis reais.
 4. **Verificação independente da IA.** O que prova que funciona não é a resposta do assistente:
-   - 137 testes unitários, 64 de integração e 15 E2E;
+   - 137 testes unitários, 67 de integração e 17 E2E;
    - lint, checagem de tipos e CI no GitHub;
    - `npm audit` sem vulnerabilidades de produção;
    - **testes de mutação**: quebrar o código de propósito (remover o `FOR UPDATE`, remover a paginação) e confirmar
@@ -73,6 +73,7 @@ A solução foi desenvolvida com o **Claude Code** (Anthropic) como assistente d
 | 10 | "No filtro \"Ver o contrato numa data\", exiba e aceite a data no formato dd/mm/aaaa, independentemente do idioma do navegador, com máscara de digitação e um botão que abra um calendário para seleção. Recuse datas inexistentes com mensagem clara, mantenha compatíveis os links no formato ISO e o funcionamento sem JavaScript, e cubra o comportamento com teste E2E." | Campo de data com máscara e calendário nativo; servidor aceita dd/mm/aaaa e ISO; teste E2E novo |
 | 11 | "Nas listas de contratos e de exceções, a abertura do registro depende de clicar no nome, o que não é evidente. Adicione em cada linha um botão de visualizar com ícone de olho, nome acessível e tooltip, mantendo o link no nome, sem quebrar o layout no celular, e cubra com teste E2E." | Botão de visualizar nas duas listas; dois problemas de layout no celular corrigidos (abaixo) |
 | 12 | "No campo de senha do login, adicione um botão com ícone de olho para mostrar e ocultar a senha, no mesmo padrão visual do botão de calendário. O estado deve ser anunciado a leitores de tela (nome acessível e `aria-pressed`), sem perder o valor digitado nem desativar o preenchimento automático do navegador, e sem script inline. Cubra com teste E2E." | Botão de olho com tooltip e estado acessível; campo sem correção ou capitalização automática quando visível; teste E2E novo |
+| 13 | "Encontrei três problemas na minuta ao fornecedor. (1) Ela cita cláusula que não se aplica à exceção: numa divergência de preço do item LIM-01, citou a cláusula do LIM-02. Use somente as cláusulas aplicáveis e, em divergência de preço, a do item e da vigência usados no cálculo, com a mesma seleção na tela e na minuta. (2) Os preços aparecem no formato interno (`13.4000`); envie-os ao modelo já formatados em reais. (3) Às vezes a resposta do Gemini é interrompida no meio; descarte o texto parcial e tente de novo automaticamente uma única vez, registrando as duas chamadas. Cubra com testes de integração e E2E." | A minuta recebia sempre a cláusula aprovada mais recente do contrato, de qualquer tipo; seleção unificada por regra, item e vigência; preços formatados; nova tentativa no streaming da minuta e do assistente; testes novos |
 
 ### Ajustes manuais e decisões de revisão
 

@@ -81,20 +81,37 @@ export class FindingsService {
     return finding;
   }
 
+  async applicableClauses(f: AuditFinding) {
+    const evidence = f.evidence as unknown as FindingEvidence;
+    const usedPrices = await this.prisma.lpuPrice.findMany({
+      where: { contractId: f.contractId, sourceSeqId: { in: evidence.lpuSeqIds.map(BigInt) } },
+      select: { itemCode: true, validFrom: true },
+    });
+    const clauseTypes = CLAUSE_TYPE_BY_RULE[f.ruleCode] ?? [];
+    return this.prisma.contractClause.findMany({
+      where: {
+        contractId: f.contractId,
+        OR: [
+          { eventType: { not: 'REAJUSTE_LPU' }, OR: [{ linkedEventId: { in: evidence.eventIds } }, { eventType: { in: clauseTypes as never } }] },
+          ...usedPrices.map((p) => ({
+            eventType: 'REAJUSTE_LPU' as const,
+            itemCode: p.itemCode,
+            OR: [{ effectiveFrom: p.validFrom }, { divergent: true }],
+          })),
+        ],
+      },
+      orderBy: [{ effectiveFrom: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      include: { document: { select: { fileName: true, docType: true } } },
+    });
+  }
+
   async detail(id: string, ability: AppAbility) {
     const f = await this.findAccessible(id, ability);
     const evidence = f.evidence as unknown as FindingEvidence;
     const competence = f.competenceDate ? toLocalDate(f.competenceDate) : undefined;
 
-    const clauseTypes = CLAUSE_TYPE_BY_RULE[f.ruleCode] ?? [];
     const [clauses, measurements, invoices, decisions, timeline, pendingProposals] = await Promise.all([
-      this.prisma.contractClause.findMany({
-        where: {
-          contractId: f.contractId,
-          OR: [{ linkedEventId: { in: evidence.eventIds } }, { eventType: { in: clauseTypes as never } }],
-        },
-        include: { document: { select: { fileName: true, docType: true } } },
-      }),
+      this.applicableClauses(f),
       this.prisma.measurement.findMany({ where: { id: { in: evidence.measurementIds }, contractId: f.contractId } }),
       this.prisma.invoiceMovement.findMany({ where: { id: { in: evidence.invoiceIds }, contractId: f.contractId }, orderBy: [{ issueDate: 'asc' }, { lineOrdinal: 'asc' }] }),
       this.prisma.findingDecision.findMany({ where: { findingId: id }, orderBy: { createdAt: 'asc' }, include: { user: { select: { name: true } } } }),

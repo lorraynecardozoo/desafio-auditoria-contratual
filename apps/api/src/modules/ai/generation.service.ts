@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../infra/prisma.service';
 import type { SseEvent } from '../../common/sse';
 import { formatBr, toLocalDate, type LocalDate } from '../../shared/local-date';
@@ -20,16 +20,20 @@ import {
   qaUserPrompt,
 } from './llm/prompts';
 import type { CircuitBreaker } from './resilience/circuit-breaker';
+import { CircuitOpenError, classifyAiError, PermanentAiError } from './resilience/errors';
 
 const brl = (v: string | null | undefined) => (v === null || v === undefined ? '—' : brlText(v));
 
 const fmtStep = (s: CalcStep) =>
-  `${s.label}: ${s.kind === 'money' ? brl(s.value) : s.kind === 'date' ? formatBr(s.value as LocalDate) : s.kind === 'pct' ? `${s.value}%` : s.value}`;
+  `${s.label}: ${s.kind === 'money' ? brl(s.value) : s.kind === 'price' ? brlPrice(s.value) : s.kind === 'date' ? formatBr(s.value as LocalDate) : s.kind === 'pct' ? `${s.value}%` : s.value}`;
 
 const MAX_STREAM_MS = 60_000;
+const MAX_STREAM_ATTEMPTS = 2;
 
 @Injectable()
 export class GenerationService {
+  private readonly log = new Logger(GenerationService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly llm: LlmProvider,
@@ -41,14 +45,14 @@ export class GenerationService {
   async *notificationDraft(findingId: string, user: AuthUser, ability: AppAbility, signal: AbortSignal): AsyncGenerator<SseEvent> {
     const f = await this.findings.findAccessible(findingId, ability);
     if (!ability.can('draft', subject('AuditFinding', f))) throw new NotFoundException('Achado não encontrado');
-    const clause = await this.prisma.contractClause.findFirst({ where: { contractId: f.contractId }, orderBy: { createdAt: 'desc' } });
+    const clauses = await this.findings.applicableClauses(f);
     const steps = (f.calculation as unknown as CalcStep[]).slice(0, 8);
     const facts = {
       contractId: f.contractId,
       title: f.title,
       exposure: brl(dec(f.exposureAmount).abs().toFixed(2)),
       calcSummary: steps.map(fmtStep).join('; '),
-      clause: clause?.literalQuote ?? '',
+      clause: [...new Set(clauses.map((c) => c.literalQuote))].join('\n'),
     };
     yield { event: 'meta', data: { findingId, model: this.llm.model, promptVersion: NOTIFICATION_PROMPT_VERSION } };
     yield* this.streamAndRecord(
@@ -96,26 +100,33 @@ export class GenerationService {
     req: StreamRequest,
     meta: { kind: 'NOTIFICATION_DRAFT' | 'QA'; subjectId: string; userId: string; promptVersion: string },
   ): AsyncGenerator<SseEvent> {
-    const started = Date.now();
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(MAX_STREAM_MS)]);
-    let outcome = 'ok';
-    let usage = { inputTokens: 0, outputTokens: 0 };
-    try {
-      const handle = await this.breaker.exec(() => this.llm.stream({ ...req, signal }));
-      for await (const text of handle.chunks) yield { event: 'token', data: { text } };
-      usage = handle.usage();
-      yield { event: 'done', data: { usage, latencyMs: Date.now() - started } };
-    } catch (e) {
-      outcome = req.signal.aborted ? 'cancelado pelo cliente' : `erro: ${(e as Error).message}`.slice(0, 200);
-      throw e;
-    } finally {
-      await this.prisma.aiInteraction.create({
-        data: {
-          kind: meta.kind, userId: meta.userId, subjectId: meta.subjectId, provider: this.llm.name, model: this.llm.model,
-          promptVersion: meta.promptVersion, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens,
-          costUsd: costUsd(usage).toFixed(6), latencyMs: Date.now() - started, outcome,
-        },
-      });
+    for (let attempt = 1; ; attempt++) {
+      const started = Date.now();
+      let outcome = 'ok';
+      let usage = { inputTokens: 0, outputTokens: 0 };
+      try {
+        const handle = await this.breaker.exec(() => this.llm.stream({ ...req, signal }));
+        for await (const text of handle.chunks) yield { event: 'token', data: { text } };
+        usage = handle.usage();
+        yield { event: 'done', data: { usage, latencyMs: Date.now() - started } };
+        return;
+      } catch (e) {
+        outcome = req.signal.aborted ? 'cancelado pelo cliente' : `erro: ${(e as Error).message}`.slice(0, 200);
+        const err = classifyAiError(e);
+        const retry = attempt < MAX_STREAM_ATTEMPTS && !signal.aborted && !(err instanceof PermanentAiError) && !(err instanceof CircuitOpenError);
+        if (!retry) throw e;
+        this.log.warn({ kind: meta.kind, subjectId: meta.subjectId, attempt, error: err.message }, 'Streaming interrompido; nova tentativa');
+      } finally {
+        await this.prisma.aiInteraction.create({
+          data: {
+            kind: meta.kind, userId: meta.userId, subjectId: meta.subjectId, provider: this.llm.name, model: this.llm.model,
+            promptVersion: meta.promptVersion, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens,
+            costUsd: costUsd(usage).toFixed(6), latencyMs: Date.now() - started, outcome,
+          },
+        });
+      }
+      yield { event: 'reset', data: {} };
     }
   }
 }

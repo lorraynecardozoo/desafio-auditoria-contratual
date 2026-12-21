@@ -46,6 +46,7 @@ export function QaChat({ contractId }: { contractId: string }) {
             return copy;
           });
         }
+        if (msg.event === 'reset') setMessages((m) => [...m.slice(0, -1), { role: 'ai', text: '' }]);
         if (msg.event === 'error') throw new Error((msg.data as { message: string }).message);
       }
     } catch (e) {

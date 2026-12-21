@@ -38,4 +38,7 @@ export const brl = (v: DecimalLike) => {
   const s = ptNumber(money(v), 2, 2);
   return s.startsWith('-') ? `-R$ ${s.slice(1)}` : `R$ ${s}`;
 };
-export const brlPrice = (v: DecimalLike) => `R$ ${ptNumber(unitPrice(v), 2, 4)}`;
+export const brlPrice = (v: DecimalLike) => {
+  const s = ptNumber(unitPrice(v), 2, 4);
+  return s.startsWith('-') ? `-R$ ${s.slice(1)}` : `R$ ${s}`;
+};

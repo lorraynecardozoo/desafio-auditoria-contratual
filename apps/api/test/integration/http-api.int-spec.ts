@@ -3,6 +3,7 @@ import request from 'supertest';
 import { PrismaService } from '../../src/infra/prisma.service';
 import { createApp } from '../../src/main';
 import { IngestionService } from '../../src/modules/ingestion/ingestion.service';
+import { LlmProvider } from '../../src/modules/ai/llm/llm.provider';
 import { ExtractionQueue } from '../../src/modules/ai/extraction.queue';
 import { InlineExtractionQueue } from '../../src/modules/ai/queues/inline.queue';
 import { PASSWORD, resetAll, seedUsersAndPolicies } from './helpers';
@@ -256,6 +257,61 @@ describe('API HTTP (BFF): autenticação, RBAC por regional, validação e strea
       expect(r.text).toContain('event: token');
       expect(r.text).toContain('event: done');
       expect(r.text).toContain(f.contractId);
+    });
+
+    it('minuta e tela citam só a cláusula do item e da vigência usados no cálculo', async () => {
+      for (const p of await prisma.extractionProposal.findMany({ where: { contractId: 'CT-1001', status: 'PENDING_REVIEW' }, orderBy: { effectiveFrom: 'asc' } })) {
+        await request(app.getHttpServer()).post(`/proposals/${p.id}/approve`).set(as('gestor')).send({ version: p.version }).expect((r) => expect(r.status).toBeLessThan(300));
+      }
+      const f = await prisma.auditFinding.findFirstOrThrow({ where: { contractId: 'CT-1001', ruleCode: 'LPU_PRICE_DIVERGENCE', title: { contains: 'LIM-01' }, status: 'OPEN' } });
+      const detail = await request(app.getHttpServer()).get(`/findings/${f.id}`).set(as('gestor')).expect(200);
+      expect(detail.body.clauses).toHaveLength(1);
+      expect(detail.body.clauses[0].literalQuote).toContain('LIM-01');
+
+      const r = await request(app.getHttpServer()).get(`/findings/${f.id}/notification-draft`).set(as('gestor')).expect(200);
+      const draft = r.text
+        .split('\n')
+        .filter((l) => l.startsWith('data: {"text"'))
+        .map((l) => JSON.parse(l.slice(6)).text)
+        .join('');
+      expect(draft).toContain('item LIM-01 para R$ 13,40');
+      expect(draft).toContain('Preço LPU: R$ 13,40');
+      expect(draft).not.toContain('LIM-02');
+      expect(draft).not.toContain('150.000,00');
+    });
+
+    describe('resposta do modelo interrompida no meio', () => {
+      const broken = () =>
+        Promise.resolve({
+          chunks: (async function* () {
+            yield 'texto parcial';
+            throw new Error('Incomplete JSON segment at the end');
+          })(),
+          usage: () => ({ inputTokens: 0, outputTokens: 0 }),
+        });
+      afterEach(() => jest.restoreAllMocks());
+
+      it('descarta o texto parcial, tenta de novo uma vez e conclui', async () => {
+        const f = await prisma.auditFinding.findFirstOrThrow({ where: { regional: 'SUDESTE', status: 'OPEN' } });
+        const spy = jest.spyOn(app.get(LlmProvider), 'stream').mockImplementationOnce(broken);
+        const r = await request(app.getHttpServer()).get(`/findings/${f.id}/notification-draft`).set(as('auditor.sudeste')).expect(200);
+        expect(spy).toHaveBeenCalledTimes(2);
+        const [partial, final] = r.text.split('event: reset');
+        expect(partial).toContain('texto parcial');
+        expect(final).toContain('event: done');
+        expect(final).toContain(f.contractId);
+        expect(r.text).not.toContain('event: error');
+        expect(await prisma.aiInteraction.count({ where: { subjectId: f.id, outcome: { contains: 'Incomplete JSON' } } })).toBe(1);
+      });
+
+      it('se a segunda tentativa também falhar, informa o erro e para', async () => {
+        const f = await prisma.auditFinding.findFirstOrThrow({ where: { regional: 'SUDESTE', status: 'OPEN' } });
+        const spy = jest.spyOn(app.get(LlmProvider), 'stream').mockImplementation(broken);
+        const r = await request(app.getHttpServer()).get(`/findings/${f.id}/notification-draft`).set(as('auditor.sudeste')).expect(200);
+        expect(spy).toHaveBeenCalledTimes(2);
+        expect(r.text).toContain('event: error');
+        expect(r.text).not.toContain('event: done');
+      });
     });
 
     it('Q&A responde com base nos dados determinísticos do contrato', async () => {
