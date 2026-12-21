@@ -263,7 +263,15 @@ describe('API HTTP (BFF): autenticação, RBAC por regional, validação e strea
       for (const p of await prisma.extractionProposal.findMany({ where: { contractId: 'CT-1001', status: 'PENDING_REVIEW' }, orderBy: { effectiveFrom: 'asc' } })) {
         await request(app.getHttpServer()).post(`/proposals/${p.id}/approve`).set(as('gestor')).send({ version: p.version }).expect((r) => expect(r.status).toBeLessThan(300));
       }
-      const f = await prisma.auditFinding.findFirstOrThrow({ where: { contractId: 'CT-1001', ruleCode: 'LPU_PRICE_DIVERGENCE', title: { contains: 'LIM-01' }, status: 'OPEN' } });
+      const lpuFinding = (competenceDate: string) =>
+        prisma.auditFinding.findFirstOrThrow({
+          where: { contractId: 'CT-1001', ruleCode: 'LPU_PRICE_DIVERGENCE', title: { contains: 'LIM-01' }, status: 'OPEN', competenceDate: new Date(competenceDate) },
+        });
+      const beforeAdjustment = await lpuFinding('2025-06-20');
+      const other = await request(app.getHttpServer()).get(`/findings/${beforeAdjustment.id}`).set(as('gestor')).expect(200);
+      expect(other.body.clauses).toEqual([]);
+
+      const f = await lpuFinding('2025-08-15');
       const detail = await request(app.getHttpServer()).get(`/findings/${f.id}`).set(as('gestor')).expect(200);
       expect(detail.body.clauses).toHaveLength(1);
       expect(detail.body.clauses[0].literalQuote).toContain('LIM-01');
