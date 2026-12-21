@@ -19,6 +19,19 @@ export function costUsd(usage: LlmUsage) {
   return dec(usage.inputTokens).times(e.AI_PRICE_INPUT_PER_MTOK).plus(dec(usage.outputTokens).times(e.AI_PRICE_OUTPUT_PER_MTOK)).div(1_000_000);
 }
 
+type ProposalFact = Pick<Prisma.ExtractionProposalUncheckedCreateInput, 'eventType' | 'itemCode'> & {
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+  amount: Prisma.Decimal | string | null;
+  unitPrice: Prisma.Decimal | string | null;
+};
+
+const factKey = (f: ProposalFact) =>
+  JSON.stringify([
+    f.eventType, f.effectiveFrom.getTime(), f.effectiveTo?.getTime() ?? null, f.itemCode ?? null,
+    f.amount === null ? null : dec(f.amount).toFixed(2), f.unitPrice === null ? null : dec(f.unitPrice).toFixed(4),
+  ]);
+
 @Injectable()
 export class ExtractionService implements OnModuleInit {
   private readonly log = new Logger(ExtractionService.name);
@@ -95,7 +108,24 @@ export class ExtractionService implements OnModuleInit {
     const cost = costUsd(response.usage);
 
     await this.prisma.$transaction(async (tx) => {
+      await tx.extractionProposal.updateMany({
+        where: { documentId: doc.id, status: 'PENDING_REVIEW', jobId: { not: jobId } },
+        data: {
+          status: 'REJECTED', reviewedAt: new Date(), version: { increment: 1 },
+          reviewComment: `Substituída automaticamente por nova leitura do documento (${this.llm.model}, ${EXTRACTION_PROMPT_VERSION})`,
+        },
+      });
+      const reviewed = await tx.extractionProposal.findMany({ where: { documentId: doc.id, reviewedBy: { not: null } } });
       for (const ev of parsed.data.events) {
+        const fact = {
+          eventType: ev.type,
+          effectiveFrom: toDbDate(parseIsoDate(ev.effectiveFrom)),
+          effectiveTo: ev.effectiveTo && /^\d{4}-\d{2}-\d{2}$/.test(ev.effectiveTo) ? toDbDate(parseIsoDate(ev.effectiveTo)) : null,
+          amount: ev.amount,
+          itemCode: ev.itemCode,
+          unitPrice: ev.unitPrice,
+        };
+        if (reviewed.some((p) => factKey(p) === factKey(fact))) continue;
         const g = verifyGrounding(doc.content, ev);
         await tx.extractionProposal.create({
           data: {
@@ -103,12 +133,7 @@ export class ExtractionService implements OnModuleInit {
             documentId: doc.id,
             contractId: doc.contractId,
             regional: doc.contract.regional,
-            eventType: ev.type,
-            effectiveFrom: toDbDate(parseIsoDate(ev.effectiveFrom)),
-            effectiveTo: ev.effectiveTo && /^\d{4}-\d{2}-\d{2}$/.test(ev.effectiveTo) ? toDbDate(parseIsoDate(ev.effectiveTo)) : null,
-            amount: ev.amount,
-            itemCode: ev.itemCode,
-            unitPrice: ev.unitPrice,
+            ...fact,
             literalQuote: ev.literalQuote,
             confidence: ev.confidence,
             groundingVerified: g.verified,

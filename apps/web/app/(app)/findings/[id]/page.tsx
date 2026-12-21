@@ -98,12 +98,16 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
                           <td className="code">
                             {i.docNumber}/{i.lineOrdinal}
                           </td>
-                          <td>{i.type === 'ESTORNO' ? 'Estorno' : 'Fatura'}</td>
-                          <td className="figure">{dateBr(i.issueDate)}</td>
-                          <td className="num">
-                            {num(i.quantity)} × {price(i.unitPrice)}
+                          <td>
+                            {i.type === 'ESTORNO' ? 'Estorno' : 'Fatura'}
+                            <span className="sub">{dateBr(i.issueDate)}</span>
                           </td>
-                          <td className="num">{brl(i.signedAmount)}</td>
+                          <td className="num">
+                            {brl(i.signedAmount)}
+                            <span className="sub">
+                              {num(i.quantity)} × {price(i.unitPrice)}
+                            </span>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -121,10 +125,14 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
                       {data.measurements.map((m) => (
                         <tr key={m.id}>
                           <td className="code">{m.id}</td>
-                          <td className="figure">executado {dateBr(m.executionDate)}</td>
-                          <td className="figure">aprovado {dateBr(m.approvalDate)}</td>
-                          <td className="num">{num(m.quantity)} un.</td>
-                          <td className="num">{m.slaPct ? `SLA ${num(m.slaPct)}%` : 'sem SLA'}</td>
+                          <td>
+                            executado {dateBr(m.executionDate)}
+                            <span className="sub">aprovado {dateBr(m.approvalDate)}</span>
+                          </td>
+                          <td className="num">
+                            {num(m.quantity)} un.
+                            <span className="sub">{m.slaPct ? `SLA ${num(m.slaPct)}%` : 'sem SLA'}</span>
+                          </td>
                         </tr>
                       ))}
                     </tbody>

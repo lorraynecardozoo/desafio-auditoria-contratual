@@ -184,7 +184,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 textarea { min-height: 88px; resize: vertical; line-height: 1.5; }
 .error-text { color: var(--red); font-size: 12.5px; font-weight: 500; }
 
-.alert { padding: 11px 14px; border-radius: var(--r-md); font-size: 13.5px; line-height: 1.5; border: 1px solid transparent; }
+.alert { overflow-wrap: anywhere; padding: 11px 14px; border-radius: var(--r-md); font-size: 13.5px; line-height: 1.5; border: 1px solid transparent; }
 .alert-danger { background: var(--red-50); color: var(--red-ink); border-color: var(--red-line); }
 .alert-ok { background: var(--green-50); color: var(--green-ink); border-color: var(--green-line); }
 .alert-info { background: var(--petrol-50); color: var(--petrol-ink); border-color: var(--petrol-100); }

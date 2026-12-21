@@ -87,6 +87,18 @@ test.describe('Workspace de exceção', () => {
     expect(full.length).toBeGreaterThan(partial.length);
   });
 
+  test('valores dos lançamentos e a fonte cabem nos painéis em 1366 px', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await login(page, 'gestor@demo.local');
+    for (const rule of ['BALANCE_EXCEEDED', 'LPU_PRICE_DIVERGENCE']) {
+      await openFinding(page, rule);
+      const clipped = await page
+        .locator('.workspace .table-wrap, .workspace .alert')
+        .evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
+      expect(clipped).toEqual([]);
+    }
+  });
+
   test('rejeição exige motivo estruturado e justificativa, e fica registrada na trilha', async ({ page }) => {
     await login(page, 'auditor.sudeste@demo.local');
     await openFinding(page, 'SLA_DEFLATOR_NOT_APPLIED');

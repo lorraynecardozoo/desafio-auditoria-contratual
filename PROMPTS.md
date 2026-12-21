@@ -24,7 +24,7 @@ A solução foi desenvolvida com o **Claude Code** (Anthropic) como assistente d
 3. **Implementação incremental com verificação.** Cada etapa (domínio, ingestão, saldo, IA, BFF, interface) foi
    acompanhada de testes automatizados contra Postgres e Redis reais.
 4. **Verificação independente da IA.** O que prova que funciona não é a resposta do assistente:
-   - 137 testes unitários, 62 de integração e 14 E2E;
+   - 137 testes unitários, 64 de integração e 15 E2E;
    - lint, checagem de tipos e CI no GitHub;
    - `npm audit` sem vulnerabilidades de produção;
    - **testes de mutação**: quebrar o código de propósito (remover o `FOR UPDATE`, remover a paginação) e confirmar

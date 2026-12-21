@@ -12,7 +12,7 @@ import { buildCore, drainQueue, resetAll, seedUsersAndPolicies } from './helpers
 
 class ScriptedProvider extends LlmProvider {
   readonly name = 'scripted';
-  readonly model = 'scripted-1';
+  model = 'scripted-1';
   mode: 'ok' | 'transient' | 'permanent' | 'invalid-schema' | 'hallucinate' = 'ok';
   calls = 0;
   private readonly delegate = new MockLlmProvider({ AI_MOCK_FAILURE_RATE: 0, AI_MOCK_STREAM_LATENCY_MS: 0 });
@@ -54,6 +54,7 @@ describe('Pipeline de IA: incremental, resiliente e com aprovação humana', () 
 
   beforeEach(async () => {
     provider.mode = 'ok';
+    provider.model = 'scripted-1';
     provider.calls = 0;
     await resetAll();
     users = await seedUsersAndPolicies(prisma);
@@ -72,6 +73,44 @@ describe('Pipeline de IA: incremental, resiliente e com aprovação humana', () 
     expect(provider.calls).toBe(callsAfterFirst);
     const again = await app.get(ExtractionService).requestExtraction((await prisma.sourceDocument.findFirstOrThrow()).id);
     expect(again).toBe(false);
+  });
+
+  it('trocar o modelo relê os documentos já importados e substitui só as propostas pendentes', async () => {
+    await ingestAndDrain();
+    const before = await prisma.extractionProposal.findMany();
+    const suspensions = before.filter((p) => p.eventType === 'SUSPENSAO');
+    expect(suspensions).toHaveLength(2);
+    const [approved, rejected] = suspensions;
+    const gestor = authUser(users['gestor']!);
+    const svc = app.get(ProposalsService);
+    await svc.approve(approved!.id, gestor, defineAbilityFor(gestor), { version: approved!.version });
+    await svc.reject(rejected!.id, gestor, defineAbilityFor(gestor), { version: rejected!.version, comment: 'Documento duplicado' });
+
+    provider.model = 'scripted-2';
+    await ingestAndDrain();
+    expect(provider.calls).toBe(16);
+
+    const after = await prisma.extractionProposal.findMany({ include: { job: true } });
+    const pending = after.filter((p) => p.status === 'PENDING_REVIEW');
+    expect(pending).toHaveLength(before.length - 2);
+    expect(pending.every((p) => p.job.model === 'scripted-2' && p.eventType !== 'SUSPENSAO')).toBe(true);
+    expect(after.find((p) => p.id === approved!.id)).toMatchObject({ status: 'APPROVED', reviewedBy: gestor.id });
+    expect(after.find((p) => p.id === rejected!.id)).toMatchObject({ status: 'REJECTED', reviewComment: 'Documento duplicado' });
+    const replaced = after.filter((p) => p.status === 'REJECTED' && !p.reviewedBy);
+    expect(replaced).toHaveLength(before.length - 2);
+    expect(replaced[0]!.reviewComment).toContain('scripted-2');
+
+    await ingestAndDrain();
+    expect(provider.calls).toBe(16);
+  });
+
+  it('falha na releitura mantém as propostas pendentes da leitura anterior', async () => {
+    await ingestAndDrain();
+    const pending = await prisma.extractionProposal.count({ where: { status: 'PENDING_REVIEW' } });
+    provider.model = 'scripted-2';
+    provider.mode = 'permanent';
+    await ingestAndDrain();
+    expect(await prisma.extractionProposal.count({ where: { status: 'PENDING_REVIEW' } })).toBe(pending);
   });
 
   it('falha transitória persistente: tenta AI_MAX_ATTEMPTS vezes e manda para a DLQ; reprocessamento recupera', async () => {

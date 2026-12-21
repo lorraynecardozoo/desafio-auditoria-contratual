@@ -332,7 +332,10 @@ export class IngestionService {
       where: { origin_externalId_contentHash: { origin: doc.origin, externalId: doc.externalId, contentHash: doc.contentHash } },
       select: { id: true },
     });
-    if (existing) return false;
+    if (existing) {
+      if (await this.extraction.requestExtraction(existing.id)) stats.extractionJobs++;
+      return false;
+    }
     const created = await this.prisma.sourceDocument.create({ data: doc });
     stats.documentsNew++;
     if (await this.extraction.requestExtraction(created.id)) stats.extractionJobs++;
